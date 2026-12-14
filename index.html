@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#ffd400" />
+  <title>BAZI NAGAR — DimagBazi</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='10' fill='%230b0d14'/%3E%3Cpath d='M8 5h14.5c4.8 0 7.7 2.4 7.1 6.3-.4 2.7-2 4.5-4.3 5.3 2.5.8 3.9 2.9 3.4 6-.7 4.7-4.5 7.4-10.3 7.4H4L8 5z' fill='%23FFD400'/%3E%3Cpath d='M16.2 13.6c.2-2.2 2-3.7 4.4-3.7 2.4 0 3.9 1.3 3.6 3.3-.2 1.4-1.2 2.2-2.5 2.9-.9.5-1.4 1-1.6 2h-2.5c.1-1.6.9-2.5 2.1-3.2.9-.5 1.4-1 1.5-1.7.1-.8-.4-1.3-1.2-1.3-.9 0-1.5.6-1.6 1.7h-2.2zm.7 6.3h2.6l-.4 2.6h-2.6l.4-2.6z' fill='%230B0B0F'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:ital,wght@0,700;0,800;0,900;1,800;1,900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- 4-5 Second Loading Screen (covers full viewport until city is ready & alive) -->
+  <div id="loading-screen" class="loading-screen" role="status" aria-live="polite" aria-label="Bazi Nagar loading">
+    <div class="loading-card">
+      <div class="loading-logo-wrap">
+        <span class="loading-b-wrap">
+          <svg viewBox="0 0 36 36" class="brand-b-svg" aria-hidden="true">
+            <path d="M8 5h14.5c4.8 0 7.7 2.4 7.1 6.3-.4 2.7-2 4.5-4.3 5.3 2.5.8 3.9 2.9 3.4 6-.7 4.7-4.5 7.4-10.3 7.4H4L8 5z" fill="#FFD400" />
+            <path d="M16.2 13.6c.2-2.2 2-3.7 4.4-3.7 2.4 0 3.9 1.3 3.6 3.3-.2 1.4-1.2 2.2-2.5 2.9-.9.5-1.4 1-1.6 2h-2.5c.1-1.6.9-2.5 2.1-3.2.9-.5 1.4-1 1.5-1.7.1-.8-.4-1.3-1.2-1.3-.9 0-1.5.6-1.6 1.7h-2.2zm.7 6.3h2.6l-.4 2.6h-2.6l.4-2.6z" fill="#0B0B0F" />
+          </svg>
+        </span>
+        <span class="loading-brand-text"><span class="brand-bazi">AZI</span> <span class="brand-nagar">NAGAR</span></span>
+      </div>
+
+      <div class="loading-skyline" aria-hidden="true">
+        <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+      </div>
+
+      <div class="loading-progress-track" aria-hidden="true">
+        <div id="loading-progress-fill" class="loading-progress-fill"></div>
+      </div>
+
+      <div class="loading-meta">
+        <span id="loading-line" class="loading-line">Sheher ban raha hai...</span>
+        <span id="loading-pct" class="loading-pct">0%</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Full-screen 3D City Canvas -->
+  <canvas id="city-canvas" aria-label="Bazi Nagar 3D City"></canvas>
+
+  <!-- Distance-culled floating @username labels -->
+  <div id="labels-layer" aria-hidden="true"></div>
+
+  <!-- Top Bar: BAZI NAGAR (left) | House Count (centre) | Ghar Pao (right) -->
+  <header class="top-bar" role="banner">
+    <div class="brand-title" aria-label="BAZI NAGAR">
+      <span class="brand-b-wrap">
+        <span class="sr-only">B</span>
+        <svg viewBox="0 0 36 36" class="brand-b-svg" aria-hidden="true">
+          <!-- Bold italic yellow B with hidden negative-space ? inside -->
+          <path d="M8 5h14.5c4.8 0 7.7 2.4 7.1 6.3-.4 2.7-2 4.5-4.3 5.3 2.5.8 3.9 2.9 3.4 6-.7 4.7-4.5 7.4-10.3 7.4H4L8 5z" fill="#FFD400" />
+          <path d="M16.2 13.6c.2-2.2 2-3.7 4.4-3.7 2.4 0 3.9 1.3 3.6 3.3-.2 1.4-1.2 2.2-2.5 2.9-.9.5-1.4 1-1.6 2h-2.5c.1-1.6.9-2.5 2.1-3.2.9-.5 1.4-1 1.5-1.7.1-.8-.4-1.3-1.2-1.3-.9 0-1.5.6-1.6 1.7h-2.2zm.7 6.3h2.6l-.4 2.6h-2.6l.4-2.6z" fill="#0B0B0F" />
+        </svg>
+      </span>
+      <span class="brand-text"><span class="brand-bazi">AZI</span> <span class="brand-nagar">NAGAR</span></span>
+    </div>
+
+    <div id="count-pill" class="count-pill" aria-live="polite">
+      <svg viewBox="0 0 24 24" class="count-icon" aria-hidden="true">
+        <path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6h-5v6H4a1 1 0 0 1-1-1v-9.5z" fill="currentColor" />
+      </svg>
+      <span id="house-count">0</span>
+    </div>
+
+    <div class="top-right-cluster">
+      <button id="btn-sound" class="sound-btn" type="button" aria-label="Sound chalu ya band karo" aria-pressed="false" title="Sound">
+        <svg viewBox="0 0 24 24" class="sound-ico" aria-hidden="true">
+          <path d="M11 5L6 9H3v6h3l5 4V5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+          <path d="M16 9.5l5 5M21 9.5l-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+        </svg>
+      </button>
+      <button id="ghar-pao-btn" class="ghar-pao-btn" type="button">Ghar Pao</button>
+    </div>
+  </header>
+
+  <!-- Active Mode Contextual Controls (hidden unless Ghoomo / Gaadi / Helicopter is active) -->
+  <div id="heli-controls" class="mode-overlay hidden" aria-label="Helicopter Controls">
+    <div class="heli-cluster heli-left">
+      <div class="heli-row" role="group" aria-label="Altitude">
+        <button type="button" id="btn-heli-up" class="drive-btn heli-btn heli-up" aria-label="Fly Up">
+          <svg viewBox="0 0 24 24" class="drive-ico" aria-hidden="true">
+            <path d="M12 5l-7 7h4.5v7h5v-7H19l-7-7z" fill="currentColor" />
+            <path d="M5 3h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+          </svg>
+          <span class="drive-lbl">Up</span>
+        </button>
+        <button type="button" id="btn-heli-down" class="drive-btn heli-btn heli-down" aria-label="Fly Down">
+          <svg viewBox="0 0 24 24" class="drive-ico" aria-hidden="true">
+            <path d="M12 19l7-7h-4.5V5h-5v7H5l7 7z" fill="currentColor" />
+            <path d="M5 21h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+          </svg>
+          <span class="drive-lbl">Down</span>
+        </button>
+      </div>
+      <div class="heli-row" role="group" aria-label="Turn">
+        <button type="button" id="btn-heli-left" class="drive-btn drive-steer heli-btn" aria-label="Turn Left">
+          <svg viewBox="0 0 24 24" class="drive-ico" aria-hidden="true">
+            <path d="M4 12l8-7v4.5h8v5h-8V19l-8-7z" fill="currentColor" />
+          </svg>
+          <span class="drive-lbl">Left</span>
+        </button>
+        <button type="button" id="btn-heli-right" class="drive-btn drive-steer heli-btn" aria-label="Turn Right">
+          <span class="drive-lbl">Right</span>
+          <svg viewBox="0 0 24 24" class="drive-ico" aria-hidden="true">
+            <path d="M20 12l-8 7v-4.5H4v-5h8V5l8 7z" fill="currentColor" />
+          </svg>
+        </button>
+      </div>
+    </div>
+    <div class="drive-cluster drive-right heli-right" role="group" aria-label="Flight Thrust">
+      <button type="button" id="btn-heli-forward" class="drive-btn drive-gas heli-btn" aria-label="Fly Forward">
+        <svg viewBox="0 0 24 24" class="drive-ico" aria-hidden="true">
+          <path d="M12 4l7 8h-4.5v8h-5v-8H5l7-8z" fill="currentColor" />
+        </svg>
+        <span class="drive-lbl">Forward</span>
+      </button>
+      <button type="button" id="btn-heli-backward" class="drive-btn drive-brake heli-btn" aria-label="Fly Backward">
+        <svg viewBox="0 0 24 24" class="drive-ico" aria-hidden="true">
+          <path d="M12 20l-7-8h4.5V4h5v8H19l-7 8z" fill="currentColor" />
+        </svg>
+        <span class="drive-lbl">Backward</span>
+      </button>
+    </div>
+  </div>
+
+  <div id="ghoomo-controls" class="mode-overlay hidden" aria-label="Ghoomo Controls">
+    <div class="shirt-picker" role="group" aria-label="Shirt colour">
+      <button type="button" class="shirt-dot active" data-color="#FFD400" style="background:#FFD400" aria-label="Yellow shirt"></button>
+      <button type="button" class="shirt-dot" data-color="#EF4444" style="background:#EF4444" aria-label="Red shirt"></button>
+      <button type="button" class="shirt-dot" data-color="#3B82F6" style="background:#3B82F6" aria-label="Blue shirt"></button>
+      <button type="button" class="shirt-dot" data-color="#10B981" style="background:#10B981" aria-label="Green shirt"></button>
+      <button type="button" class="shirt-dot" data-color="#F8FAFC" style="background:#F8FAFC" aria-label="White shirt"></button>
+      <button type="button" class="shirt-dot" data-color="#1E293B" style="background:#1E293B" aria-label="Black shirt"></button>
+    </div>
+    <div id="joystick-base" class="joystick-base" aria-label="Walk joystick">
+      <div id="joystick-knob" class="joystick-knob"></div>
+    </div>
+  </div>
+
+  <div id="gaadi-controls" class="mode-overlay hidden" aria-label="Gaadi Controls">
+    <div class="drive-cluster drive-left" role="group" aria-label="Steering">
+      <button type="button" id="btn-steer-left" class="drive-btn drive-steer" aria-label="Steer Left">
+        <svg viewBox="0 0 24 24" class="drive-ico" aria-hidden="true">
+          <path d="M4 12l8-7v4.5h8v5h-8V19l-8-7z" fill="currentColor" />
+        </svg>
+        <span class="drive-lbl">Left</span>
+      </button>
+      <button type="button" id="btn-steer-right" class="drive-btn drive-steer" aria-label="Steer Right">
+        <span class="drive-lbl">Right</span>
+        <svg viewBox="0 0 24 24" class="drive-ico" aria-hidden="true">
+          <path d="M20 12l-8 7v-4.5H4v-5h8V5l8 7z" fill="currentColor" />
+        </svg>
+      </button>
+    </div>
+    <div class="drive-cluster drive-right" role="group" aria-label="Throttle and Reverse">
+      <button type="button" id="btn-gas" class="drive-btn drive-gas" aria-label="Forward Accelerate">
+        <svg viewBox="0 0 24 24" class="drive-ico" aria-hidden="true">
+          <path d="M12 4l7 8h-4.5v8h-5v-8H5l7-8z" fill="currentColor" />
+        </svg>
+        <span class="drive-lbl">Forward</span>
+      </button>
+      <button type="button" id="btn-brake" class="drive-btn drive-brake" aria-label="Backward Reverse">
+        <svg viewBox="0 0 24 24" class="drive-ico" aria-hidden="true">
+          <path d="M12 20l-7-8h4.5V4h5v8H19l-7 8z" fill="currentColor" />
+        </svg>
+        <span class="drive-lbl">Reverse</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Kahan Jaayein Menu -->
+  <div id="kahan-menu" class="popover-menu hidden" role="menu" aria-label="Kahan Jaayein">
+    <button type="button" class="menu-item" data-dest="bazi-tower" role="menuitem">
+      <span class="dest-dot" style="background:#FFD400"></span>Bazi Tower
+    </button>
+    <button type="button" class="menu-item" data-dest="downtown" role="menuitem">
+      <span class="dest-dot" style="background:#3B82F6"></span>Downtown
+    </button>
+    <button type="button" class="menu-item" data-dest="paheli" role="menuitem">
+      <span class="dest-dot" style="background:#FB7185"></span>Paheli Mohalla
+    </button>
+    <button type="button" class="menu-item" data-dest="case" role="menuitem">
+      <span class="dest-dot" style="background:#14B8A6"></span>Case Colony
+    </button>
+    <button type="button" class="menu-item" data-dest="hisaab" role="menuitem">
+      <span class="dest-dot" style="background:#10B981"></span>Hisaab Heights
+    </button>
+    <button type="button" class="menu-item" data-dest="kahani" role="menuitem">
+      <span class="dest-dot" style="background:#F59E0B"></span>Kahani Chowk
+    </button>
+    <button type="button" class="menu-item menu-item-highlight" data-dest="mera-ghar" role="menuitem">
+      <span class="dest-dot" style="background:#0B0B0F"></span>Mera Ghar
+    </button>
+  </div>
+
+  <!-- House Found Card / Not Found Message -->
+  <div id="house-card" class="floating-card hidden" role="dialog" aria-label="House Details">
+    <button id="house-card-close" class="card-close" type="button" aria-label="Close">×</button>
+    <div class="house-card-header">
+      <span id="hc-house-no" class="hc-badge">House #1</span>
+      <span id="hc-tier" class="hc-tier">Ghar</span>
+      <span id="hc-naya" class="hc-naya hidden">NAYA</span>
+    </div>
+    <div id="hc-username" class="hc-username">@username</div>
+    <div id="hc-neighbourhood" class="hc-neighbourhood">Paheli Mohalla</div>
+    <div id="hc-nudge" class="hc-nudge">
+      <p id="hc-nudge-text" class="hc-nudge-text"></p>
+      <a id="hc-nudge-ig" class="ig-btn hc-nudge-ig hidden" href="https://www.instagram.com/dimagbazi_" target="_blank" rel="noopener noreferrer">Follow @dimagbazi_</a>
+    </div>
+    <button id="story-btn" class="story-btn" type="button">Story par lagao</button>
+  </div>
+
+  <div id="not-found-card" class="floating-card not-found-card hidden" role="status">
+    <button id="not-found-close" class="card-close" type="button" aria-label="Close">×</button>
+    <p class="nf-text">Tumhara ghar abhi nahi bana — Comment karo, kal ban jayega!</p>
+    <a class="ig-btn" href="https://www.instagram.com/dimagbazi_" target="_blank" rel="noopener noreferrer">@dimagbazi_</a>
+  </div>
+
+  <!-- Bottom Dock: Big Inviting Search Box + Slim 6-Button Pill Row -->
+  <div class="bottom-dock">
+    <form id="search-form" class="search-wrap" autocomplete="off">
+      <svg viewBox="0 0 24 24" class="search-icon" aria-hidden="true">
+        <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2.5" />
+        <path d="M16.5 16.5L21 21" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" />
+      </svg>
+      <input
+        id="search-input"
+        class="search-input"
+        type="text"
+        inputmode="text"
+        enterkeyhint="search"
+        autocapitalize="off"
+        spellcheck="false"
+        placeholder="Apna Insta username likho, apna ghar dekho"
+        aria-label="Apna Insta username likho, apna ghar dekho"
+      />
+      <button id="search-submit" class="search-go" type="submit" aria-label="Search">
+        <svg viewBox="0 0 24 24" class="search-go-svg" aria-hidden="true">
+          <path d="M5 12h14m-6-6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </button>
+    </form>
+
+    <nav class="action-row" aria-label="City Controls">
+      <button type="button" id="btn-poora" class="action-btn">
+        <svg viewBox="0 0 24 24" class="btn-ico" aria-hidden="true"><path d="M3 6.5l6-2.5 6 2.5 6-2.5v13.5l-6 2.5-6-2.5-6 2.5V6.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 4v13.5M15 6.5V20" stroke="currentColor" stroke-width="2"/></svg>
+        <span>Poora Sheher</span>
+      </button>
+      <button type="button" id="btn-dinraat" class="action-btn">
+        <svg viewBox="0 0 24 24" class="btn-ico" aria-hidden="true"><path d="M21 12.8A8.5 8.5 0 1 1 11.2 3a6.8 6.8 0 0 0 9.8 9.8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+        <span>Din/Raat</span>
+      </button>
+      <button type="button" id="btn-kahan" class="action-btn">
+        <svg viewBox="0 0 24 24" class="btn-ico" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><polygon points="15.5,8.5 13.2,13.2 8.5,15.5 10.8,10.8" fill="currentColor"/></svg>
+        <span>Kahan Jaayein</span>
+      </button>
+      <button type="button" id="btn-ghoomo" class="action-btn">
+        <svg viewBox="0 0 24 24" class="btn-ico" aria-hidden="true"><circle cx="12" cy="5" r="2.2" fill="currentColor"/><path d="M9.5 21l1.8-6.2 2.5 2.4V21M10.5 9.2l-2.8 4.2M13 9.2l3 3.2M11.6 8.5v6.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Ghoomo</span>
+      </button>
+      <button type="button" id="btn-gaadi" class="action-btn">
+        <svg viewBox="0 0 24 24" class="btn-ico" aria-hidden="true"><path d="M5 11l1.8-4.5h10.4L19 11M4 11h16v5.5a1 1 0 0 1-1 1h-1v-2H6v2H5a1 1 0 0 1-1-1V11z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="7.5" cy="14" r="1.2" fill="currentColor"/><circle cx="16.5" cy="14" r="1.2" fill="currentColor"/></svg>
+        <span>Gaadi</span>
+      </button>
+      <button type="button" id="btn-heli" class="action-btn">
+        <svg viewBox="0 0 24 24" class="btn-ico" aria-hidden="true"><path d="M4 6h16M12 6v4M5 13c0-2 2-3 6-3h4c2.5 0 4 1.3 4 3v2H5v-2zM3 13l2 1M7 18h11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Helicopter</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Ghar Pao Popup -->
+  <div id="ghar-pao-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Ghar Pao Rules">
+    <div class="modal-box">
+      <button id="ghar-pao-close" class="card-close" type="button" aria-label="Close">×</button>
+      <ul class="rules-list">
+        <li>Comment karo = Ghar 🏠</li>
+        <li>Comment + Follow = Bangla 🏡</li>
+        <li>Comment + Follow + Share = Burj Khalifa 🏙️</li>
+      </ul>
+      <a class="ig-btn ig-btn-full" href="https://www.instagram.com/dimagbazi_" target="_blank" rel="noopener noreferrer">@dimagbazi_</a>
+    </div>
+  </div>
+
+  <!-- Story Image Preview Modal -->
+  <div id="story-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Story Card">
+    <div class="modal-box story-modal-box">
+      <button id="story-close" class="card-close" type="button" aria-label="Close">×</button>
+      <img id="story-preview-img" class="story-preview-img" alt="Mera ghar Bazi Nagar me hai!" />
+      <div class="story-actions">
+        <button id="story-share-btn" class="story-btn" type="button">Share</button>
+        <a id="story-download-btn" class="ig-btn" download="bazi-nagar-story.png">Download</a>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

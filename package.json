@@ -1,0 +1,16 @@
+{
+  "name": "bazi-nagar",
+  "version": "1.0.0",
+  "description": "BAZI NAGAR — DimagBazi 3D Follower City",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "npx --yes serve . -l 4173",
+    "start": "npx --yes serve . -l 4173",
+    "test": "node tests/verify.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.0",
+    "three": "^0.187.0"
+  }
+}
