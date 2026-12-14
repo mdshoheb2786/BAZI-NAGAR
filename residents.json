@@ -1,1 +1,8 @@
-[]
+[
+  {"username": "example.rahul", "tier": "ghar", "plot": 1},
+  {"username": "example.priya", "tier": "ghar", "plot": 2},
+  {"username": "example.aman", "tier": "ghar", "plot": 3},
+  {"username": "example.sneha", "tier": "bangla", "plot": 4},
+  {"username": "example.vikram", "tier": "bangla", "plot": 5},
+  {"username": "example.shoheb", "tier": "burj", "plot": 6}
+]
