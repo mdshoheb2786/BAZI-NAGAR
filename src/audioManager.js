@@ -243,6 +243,7 @@ export function createAudioManager() {
   let lastListenerX = 0;
   let lastListenerZ = -24;
   let lastExternalHornAt = -100;
+  let lastBuildRiseAt = -100;
   let accelEnv = 0;
   let brakeEnv = 0;
   let turnEnv = 0;
@@ -302,6 +303,7 @@ export function createAudioManager() {
       metroDing: 0,
       atmCash: 0,
       coin: 0,
+      buildRise: 0,
     },
   };
 
@@ -1367,6 +1369,49 @@ export function createAudioManager() {
     telemetry.events.coin++;
   }
 
+  function playBuildRise(tier = 'ghar') {
+    if (muted || loadingActive || !ensureContext()) return;
+    resumeIfAllowed();
+    const now = ctx.currentTime;
+    if (now - lastBuildRiseAt < 0.28) return;
+    lastBuildRiseAt = now;
+
+    // Gentle, clean soft pop + subtle rising air whoosh within iteration 14 levels
+    const pop = ctx.createOscillator();
+    const popG = ctx.createGain();
+    pop.type = 'sine';
+    pop.frequency.setValueAtTime(195, now);
+    pop.frequency.exponentialRampToValueAtTime(tier === 'burj' ? 280 : 320, now + 0.065);
+    popG.gain.setValueAtTime(0.0001, now);
+    popG.gain.linearRampToValueAtTime(0.11, now + 0.008);
+    popG.gain.exponentialRampToValueAtTime(0.0001, now + 0.08);
+    pop.connect(popG);
+    popG.connect(uiGain);
+    pop.start(now);
+    pop.stop(now + 0.09);
+
+    if (pinkBuffer) {
+      const dur = tier === 'burj' ? 0.55 : 0.4;
+      const whoosh = ctx.createBufferSource();
+      whoosh.buffer = pinkBuffer;
+      whoosh.loop = true;
+      const bp = makeBiquad('bandpass', 260, 0.9);
+      bp.frequency.setValueAtTime(260, now);
+      bp.frequency.exponentialRampToValueAtTime(tier === 'burj' ? 760 : 880, now + dur);
+      const wg = ctx.createGain();
+      wg.gain.setValueAtTime(0.0001, now);
+      wg.gain.linearRampToValueAtTime(0.13, now + 0.07);
+      wg.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      whoosh.connect(bp);
+      bp.connect(wg);
+      wg.connect(uiGain);
+      whoosh.start(now, Math.random() * 1.5);
+      whoosh.stop(now + dur + 0.03);
+    }
+
+    telemetry.events.buildRise++;
+  }
+
   // ===========================================================================
   // PER-FRAME REALTIME AUDIO UPDATE
   // ===========================================================================
@@ -1817,6 +1862,7 @@ export function createAudioManager() {
     playMetroAnnouncementDing,
     playAtmCashOut,
     playCoinSound,
+    playBuildRise,
     triggerTrafficHornAt,
     playCarHorn,
     update,

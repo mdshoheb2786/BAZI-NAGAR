@@ -64,6 +64,7 @@ let flyTween = null;
 const orbitGestures = createCityOrbitController(camera, controls, canvas, {
   onStart() {
     flyTween = null;
+    houseSystem.flushConstructionDelay();
   },
 });
 orbitGestures.setActive(true);
@@ -82,6 +83,19 @@ const economy = createEconomyManager({ getTodayDateString });
 const houseSystem = createHouseSystem(scene, cityWorld.glassTextures, {
   onOccupancyChange(occupiedPlots) {
     cityWorld.setOccupiedPlots(occupiedPlots);
+  },
+  onConstructionStart(house) {
+    if (house?.usernameLower) {
+      pendingRiseUsernames.delete(house.usernameLower);
+    }
+    if (loadingDismissed) {
+      audio.playBuildRise(house?.tier);
+    }
+  },
+  onConstructionComplete(house) {
+    if (house?.usernameLower) {
+      pendingRiseUsernames.delete(house.usernameLower);
+    }
   },
 });
 const explorerModes = createExplorerModes(scene, { metroSystem });
@@ -233,6 +247,7 @@ function startCameraFly(destPos, destTarget, duration = 0.95) {
 
 controls.addEventListener('start', () => {
   flyTween = null;
+  houseSystem.flushConstructionDelay();
 });
 
 function exitExplorerModeIfNeeded() {
@@ -246,13 +261,20 @@ function exitExplorerModeIfNeeded() {
   }
 }
 
+let currentSelectedUsername = null;
+
 function focusOnHouse(house, { fromSearch = false } = {}) {
   if (!house) {
+    currentSelectedUsername = null;
+    houseSystem.completeDelayedConstructions();
     houseSystem.setHighlightedHouse(null);
     return;
   }
 
   exitExplorerModeIfNeeded();
+  currentSelectedUsername = house.usernameLower;
+  pendingRiseUsernames.delete(house.usernameLower);
+  houseSystem.completeDelayedConstructions(house);
   houseSystem.setHighlightedHouse(house);
   mySavedUsername = house.username;
   try {
@@ -271,17 +293,34 @@ function focusOnHouse(house, { fromSearch = false } = {}) {
   }
 
   const { position: camPos, target: camTarget } = computeHouseFocusCamera(house);
-  startCameraFly(camPos, camTarget, 1.0);
+  const travelDist = Math.hypot(
+    camera.position.x - camPos.x,
+    camera.position.y - camPos.y,
+    camera.position.z - camPos.z
+  );
+  const targetDist = Math.hypot(
+    controls.target.x - camTarget.x,
+    controls.target.y - camTarget.y,
+    controls.target.z - camTarget.z
+  );
+  const needsFly = travelDist > 6 || targetDist > 4;
+  const flyDuration = needsFly ? 1.0 : 0.35;
+  const riseDelay = needsFly ? 0.62 : 0;
+
+  houseSystem.startConstruction(house, { delaySec: riseDelay });
+  startCameraFly(camPos, camTarget, flyDuration);
   ui.showHouseCard(house);
 }
 
 function startModeNearHouse(mode, house) {
   if (!house) return;
   flyTween = null;
+  houseSystem.completeConstruction(house);
   if (document.activeElement?.tagName === 'BUTTON') {
     document.activeElement.blur();
   }
   orbitGestures.setActive(false);
+  currentSelectedUsername = house.usernameLower;
   houseSystem.setHighlightedHouse(house);
   explorerModes.setMode(mode, camera, controls, {
     nearHouse: house,
@@ -297,6 +336,7 @@ const ui = createUIController({
       audio.playFoundChime();
       focusOnHouse(match, { fromSearch: true });
     } else {
+      currentSelectedUsername = null;
       houseSystem.setHighlightedHouse(null);
       ui.showNotFound();
     }
@@ -325,6 +365,8 @@ const ui = createUIController({
   },
   onOverview() {
     exitExplorerModeIfNeeded();
+    currentSelectedUsername = null;
+    houseSystem.completeDelayedConstructions();
     houseSystem.setHighlightedHouse(null);
     const ov = DESTINATIONS.overview;
     startCameraFly(ov.position, ov.target, 1.05);
@@ -376,6 +418,8 @@ const ui = createUIController({
     const preset = DESTINATIONS[destKey];
     if (!preset) return;
     exitExplorerModeIfNeeded();
+    currentSelectedUsername = null;
+    houseSystem.completeDelayedConstructions();
     houseSystem.setHighlightedHouse(null);
     ui.hideCards();
     startCameraFly(preset.position, preset.target, 1.0);
@@ -385,6 +429,8 @@ const ui = createUIController({
   },
   onToggleMode(mode) {
     flyTween = null;
+    currentSelectedUsername = null;
+    houseSystem.completeDelayedConstructions();
     houseSystem.setHighlightedHouse(null);
     const current = explorerModes.getActiveMode();
     const next = current === mode ? 'orbit' : mode;
@@ -415,6 +461,8 @@ const ui = createUIController({
   },
   onExitVehicle(fromMode) {
     flyTween = null;
+    currentSelectedUsername = null;
+    houseSystem.completeDelayedConstructions();
     houseSystem.setHighlightedHouse(null);
     if (document.activeElement?.tagName === 'BUTTON') {
       document.activeElement.blur();
@@ -593,6 +641,7 @@ const ui = createUIController({
     ui.setActiveModeUI('ghoomo', lightingMode);
   },
   capture3DSnapshot() {
+    houseSystem.completeAllConstructions();
     if (flyTween) {
       camera.position.copy(flyTween.endPos);
       controls.target.copy(flyTween.endTarget);
@@ -602,6 +651,13 @@ const ui = createUIController({
     }
     renderer.render(scene, camera);
     return canvas;
+  },
+  onReturnToHouse(house) {
+    if (!house) return;
+    exitExplorerModeIfNeeded();
+    currentSelectedUsername = house.usernameLower;
+    houseSystem.setHighlightedHouse(house);
+    houseSystem.startConstruction(house, { delaySec: 0 });
   },
 });
 
@@ -872,6 +928,15 @@ const MIN_LOADING_MS = 4200;
 let residentsReady = false;
 let warmupFrames = 0;
 let loadingCompleteTriggered = false;
+const seenResidentUsernames = new Set();
+const pendingRiseUsernames = new Set();
+let lastResidentsSig = '';
+let lastResidentsRefreshAt = 0;
+let residentsRefreshInFlight = false;
+
+function buildResidentsSignature(list) {
+  return list.map((r) => `${String(r.username || '').toLowerCase()}:${r.tier}:${r.plot}:${r.date || ''}`).join('|');
+}
 
 async function initResidents() {
   try {
@@ -880,6 +945,11 @@ async function initResidents() {
     placesWorld.setKhazanaState({ todayStr, claimed: !economy.canClaimKhazana(todayStr) });
     cityWorld.updateNewResidentsBoard(residents, todayStr);
     const houses = houseSystem.populate(residents, todayStr);
+    for (let i = 0; i < houses.length; i++) {
+      seenResidentUsernames.add(houses[i].usernameLower);
+    }
+    lastResidentsSig = buildResidentsSignature(residents);
+    lastResidentsRefreshAt = Date.now();
     const newTodayCount = houses.filter((h) => h.isNewToday).length;
     ui.setHouseCount(houses.length, newTodayCount);
     ui.buildHouseLabels(houses);
@@ -887,7 +957,75 @@ async function initResidents() {
     residentsReady = true;
   }
 }
+
+async function refreshResidents() {
+  if (!residentsReady || residentsRefreshInFlight) return;
+  residentsRefreshInFlight = true;
+  try {
+    const todayStr = getTodayDateString();
+    const residents = await loadResidentsData();
+    lastResidentsRefreshAt = Date.now();
+    if (!Array.isArray(residents) || residents.length === 0) return;
+
+    const sig = buildResidentsSignature(residents);
+    if (sig === lastResidentsSig) return;
+    lastResidentsSig = sig;
+
+    const newlyAdded = new Set();
+    for (let i = 0; i < residents.length; i++) {
+      const uname = String(residents[i].username || '').trim().replace(/^@+/, '').toLowerCase();
+      if (uname && !seenResidentUsernames.has(uname)) {
+        seenResidentUsernames.add(uname);
+        pendingRiseUsernames.add(uname);
+        newlyAdded.add(uname);
+      }
+    }
+
+    cityWorld.updateNewResidentsBoard(residents, todayStr);
+    const houses = houseSystem.populate(residents, todayStr);
+    const newTodayCount = houses.filter((h) => h.isNewToday).length;
+    ui.setHouseCount(houses.length, newTodayCount);
+    ui.buildHouseLabels(houses);
+
+    if (currentSelectedUsername) {
+      const restored = houseSystem.findByUsername(currentSelectedUsername);
+      if (restored) {
+        houseSystem.setHighlightedHouse(restored);
+        ui.syncSelectedHouse(restored);
+      } else {
+        currentSelectedUsername = null;
+      }
+    }
+
+    for (let i = 0; i < houses.length; i++) {
+      if (newlyAdded.has(houses[i].usernameLower) || pendingRiseUsernames.has(houses[i].usernameLower)) {
+        houseSystem.queuePendingRise(houses[i]);
+      }
+    }
+    houseSystem.checkPendingRises(camera);
+  } catch {
+    // Ignore transient refresh failures; keep current city intact
+  } finally {
+    residentsRefreshInFlight = false;
+  }
+}
+
 initResidents();
+
+if (typeof setInterval === 'function') {
+  setInterval(() => {
+    if (loadingDismissed && typeof document !== 'undefined' && document.visibilityState !== 'hidden') {
+      refreshResidents();
+    }
+  }, 45000);
+}
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+  document.addEventListener('visibilitychange', () => {
+    if (loadingDismissed && document.visibilityState === 'visible' && Date.now() - lastResidentsRefreshAt > 20000) {
+      refreshResidents();
+    }
+  });
+}
 
 function updateLoadingOverlay(nowMs) {
   if (loadingDismissed || !loadingScreen) return;
@@ -1073,7 +1211,10 @@ function animate() {
   cityWorld.setShadowFocus(focusX, focusZ);
   cityWorld.update(elapsed, nightMix, eveningMix, rainMix);
   cityLife.update(dt, elapsed, nightMix, eveningMix, rainMix, focusX, focusZ);
-  houseSystem.update(elapsed, nightMix, eveningMix);
+  if (loadingDismissed) {
+    houseSystem.checkPendingRises(camera);
+  }
+  houseSystem.update(elapsed, nightMix, eveningMix, dt);
 
   renderer.render(scene, camera);
   warmupFrames++;

@@ -194,6 +194,8 @@ export async function loadResidentsData(
 
 export function createHouseSystem(scene, glassTextures, options = {}) {
   const onOccupancyChange = typeof options.onOccupancyChange === 'function' ? options.onOccupancyChange : null;
+  const onConstructionStart = typeof options.onConstructionStart === 'function' ? options.onConstructionStart : null;
+  const onConstructionComplete = typeof options.onConstructionComplete === 'function' ? options.onConstructionComplete : null;
   const housesRoot = new THREE.Group();
   scene.add(housesRoot);
 
@@ -328,6 +330,7 @@ export function createHouseSystem(scene, glassTextures, options = {}) {
     perHouseDisposableMats.push(mat);
 
     const plate = new THREE.Mesh(geos.unitBox, mat);
+    plate.userData.isNameplate = true;
     return plate;
   }
 
@@ -619,6 +622,7 @@ export function createHouseSystem(scene, glassTextures, options = {}) {
 
     // Base Burj Fountain in front (+Z)
     const fGroup = new THREE.Group();
+    fGroup.userData.isFountainGroup = true;
     fGroup.position.set(0, 0.48, 3.85);
     const fRim = new THREE.Mesh(geos.cylinder8, mats.whiteWall);
     fRim.scale.set(1.45, 0.24, 1.45);
@@ -937,6 +941,458 @@ export function createHouseSystem(scene, glassTextures, options = {}) {
   let hitMeshes = [];
   const nayaMarkers = [];
   let nayaTexture = null;
+  let highlightedHouse = null;
+
+  // Iteration 15: Bottom-to-top construction / rise-up animation + pre-allocated particle pools
+  const CONSTRUCTION_DURATIONS = {
+    ghar: 2.2,
+    bangla: 2.65,
+    burj: 3.25,
+  };
+  const MAX_CONCURRENT_CONSTRUCTIONS = 8;
+  const MAX_DUST_PARTICLES = 72;
+  const MAX_SPARKLE_PARTICLES = 54;
+
+  const dustGeo = new THREE.SphereGeometry(1, 7, 6);
+  const dustMat = new THREE.MeshLambertMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.72,
+    depthWrite: false,
+  });
+  const dustInst = new THREE.InstancedMesh(dustGeo, dustMat, MAX_DUST_PARTICLES);
+  dustInst.instanceMatrix.setUsage?.(THREE.DynamicDrawUsage);
+  dustInst.frustumCulled = false;
+  dustInst.visible = false;
+  scene.add(dustInst);
+
+  const sparkleGeo = new THREE.OctahedronGeometry(1, 0);
+  const sparkleMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.94,
+    depthWrite: false,
+  });
+  const sparkleInst = new THREE.InstancedMesh(sparkleGeo, sparkleMat, MAX_SPARKLE_PARTICLES);
+  sparkleInst.instanceMatrix.setUsage?.(THREE.DynamicDrawUsage);
+  sparkleInst.frustumCulled = false;
+  sparkleInst.visible = false;
+  scene.add(sparkleInst);
+
+  const zeroMat4 = new THREE.Matrix4().compose(
+    new THREE.Vector3(0, -100, 0),
+    new THREE.Quaternion(),
+    new THREE.Vector3(0, 0, 0)
+  );
+  const particleDummy = new THREE.Object3D();
+  const tmpParticleCol = new THREE.Color();
+  const DUST_PALETTE = [0xf5ebd6, 0xfff8e7, 0xe7dec8, 0xf2e4cc];
+  const SPARKLE_PALETTE = [0xffd400, 0xfffbeb, 0xffe45e, 0xffffff];
+
+  for (let i = 0; i < MAX_DUST_PARTICLES; i++) {
+    dustInst.setMatrixAt(i, zeroMat4);
+    tmpParticleCol.setHex(DUST_PALETTE[i % DUST_PALETTE.length]);
+    dustInst.setColorAt(i, tmpParticleCol);
+  }
+  for (let i = 0; i < MAX_SPARKLE_PARTICLES; i++) {
+    sparkleInst.setMatrixAt(i, zeroMat4);
+    tmpParticleCol.setHex(SPARKLE_PALETTE[i % SPARKLE_PALETTE.length]);
+    sparkleInst.setColorAt(i, tmpParticleCol);
+  }
+  dustInst.instanceMatrix.needsUpdate = true;
+  if (dustInst.instanceColor) dustInst.instanceColor.needsUpdate = true;
+  sparkleInst.instanceMatrix.needsUpdate = true;
+  if (sparkleInst.instanceColor) sparkleInst.instanceColor.needsUpdate = true;
+
+  const dustPool = Array.from({ length: MAX_DUST_PARTICLES }, (_, i) => ({
+    active: false,
+    x: 0,
+    y: 0,
+    z: 0,
+    vx: 0,
+    vy: 0,
+    vz: 0,
+    age: 0,
+    life: 0.8,
+    baseScale: 0.5,
+    colorHex: DUST_PALETTE[i % DUST_PALETTE.length],
+  }));
+  const sparklePool = Array.from({ length: MAX_SPARKLE_PARTICLES }, (_, i) => ({
+    active: false,
+    x: 0,
+    y: 0,
+    z: 0,
+    vx: 0,
+    vy: 0,
+    vz: 0,
+    age: 0,
+    life: 0.7,
+    baseScale: 0.25,
+    spin: 0,
+    colorHex: SPARKLE_PALETTE[i % SPARKLE_PALETTE.length],
+  }));
+
+  let dustCursor = 0;
+  let sparkleCursor = 0;
+  let activeDustCount = 0;
+  let activeSparkleCount = 0;
+  let particlesActive = false;
+  let prevUpdateElapsed = null;
+  let beaconPopTimer = -1;
+  const activeConstructions = new Map();
+  const pendingRiseSet = new Set();
+  const scratchHouses = [];
+  const scratchStates = [];
+  const tmpProjVec = new THREE.Vector3();
+
+  function spawnDustParticle(x, y, z, vx, vy, vz, life, baseScale) {
+    const p = dustPool[dustCursor];
+    dustCursor = (dustCursor + 1) % MAX_DUST_PARTICLES;
+    p.active = true;
+    p.x = x;
+    p.y = y;
+    p.z = z;
+    p.vx = vx;
+    p.vy = vy;
+    p.vz = vz;
+    p.age = 0;
+    p.life = life;
+    p.baseScale = baseScale;
+    particlesActive = true;
+  }
+
+  function spawnSparkleParticle(x, y, z, vx, vy, vz, life, baseScale, spin) {
+    const p = sparklePool[sparkleCursor];
+    sparkleCursor = (sparkleCursor + 1) % MAX_SPARKLE_PARTICLES;
+    p.active = true;
+    p.x = x;
+    p.y = y;
+    p.z = z;
+    p.vx = vx;
+    p.vy = vy;
+    p.vz = vz;
+    p.age = 0;
+    p.life = life;
+    p.baseScale = baseScale;
+    p.spin = spin;
+    particlesActive = true;
+  }
+
+  function emitBaseBurst(house) {
+    const ringRadius = house.tier === 'bangla' ? 5.4 : house.tier === 'burj' ? 4.8 : 4.5;
+    const puffCount = house.tier === 'burj' ? 14 : 11;
+    for (let i = 0; i < puffCount; i++) {
+      const ang = (i / puffCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.3;
+      const r = ringRadius * (0.72 + Math.random() * 0.35);
+      const cosA = Math.cos(ang);
+      const sinA = Math.sin(ang);
+      const speedOut = 1.3 + Math.random() * 1.4;
+      spawnDustParticle(
+        house.x + cosA * r,
+        0.28 + Math.random() * 0.25,
+        house.z + sinA * r,
+        cosA * speedOut,
+        0.95 + Math.random() * 0.9,
+        sinA * speedOut,
+        0.7 + Math.random() * 0.35,
+        0.46 + Math.random() * 0.34
+      );
+    }
+    const sparkCount = house.tier === 'burj' ? 8 : 6;
+    for (let i = 0; i < sparkCount; i++) {
+      const ang = (i / sparkCount) * Math.PI * 2 + Math.random() * 0.4;
+      const r = ringRadius * (0.65 + Math.random() * 0.35);
+      spawnSparkleParticle(
+        house.x + Math.cos(ang) * r,
+        0.45 + Math.random() * 0.45,
+        house.z + Math.sin(ang) * r,
+        Math.cos(ang) * 0.85,
+        1.6 + Math.random() * 1.2,
+        Math.sin(ang) * 0.85,
+        0.55 + Math.random() * 0.3,
+        0.22 + Math.random() * 0.14,
+        (Math.random() - 0.5) * 8
+      );
+    }
+  }
+
+  function emitRisingPuff(house, waveH) {
+    const ringRadius = house.tier === 'bangla' ? 4.8 : house.tier === 'burj' ? 4.2 : 4.0;
+    const ang = Math.random() * Math.PI * 2;
+    const r = ringRadius * (0.75 + Math.random() * 0.3);
+    const cosA = Math.cos(ang);
+    const sinA = Math.sin(ang);
+    spawnDustParticle(
+      house.x + cosA * r,
+      0.24 + Math.random() * 0.25,
+      house.z + sinA * r,
+      cosA * (0.9 + Math.random() * 0.8),
+      0.8 + Math.random() * 0.6,
+      sinA * (0.9 + Math.random() * 0.8),
+      0.62 + Math.random() * 0.28,
+      0.38 + Math.random() * 0.26
+    );
+    const sAng = Math.random() * Math.PI * 2;
+    const sRad = house.tier === 'burj' ? Math.max(1.1, 3.2 * (1 - Math.min(1, waveH / 24) * 0.72)) : ringRadius * 0.7;
+    spawnSparkleParticle(
+      house.x + Math.cos(sAng) * sRad,
+      Math.max(0.5, waveH - 0.3 + Math.random() * 0.6),
+      house.z + Math.sin(sAng) * sRad,
+      Math.cos(sAng) * 0.55,
+      1.3 + Math.random() * 0.9,
+      Math.sin(sAng) * 0.55,
+      0.5 + Math.random() * 0.25,
+      0.2 + Math.random() * 0.14,
+      (Math.random() - 0.5) * 9
+    );
+  }
+
+  function emitFinishBurst(house) {
+    const topY = house.tier === 'burj' ? (house.maxY || 24) * 0.86 : (house.maxY || 8.2) * 0.92;
+    const spread = house.tier === 'burj' ? 2.4 : 3.2;
+    const count = house.tier === 'burj' ? 10 : 7;
+    for (let i = 0; i < count; i++) {
+      const ang = (i / count) * Math.PI * 2;
+      spawnSparkleParticle(
+        house.x + Math.cos(ang) * spread * 0.6,
+        topY + (Math.random() - 0.5) * 1.4,
+        house.z + Math.sin(ang) * spread * 0.6,
+        Math.cos(ang) * 1.25,
+        1.5 + Math.random() * 1.3,
+        Math.sin(ang) * 1.25,
+        0.62 + Math.random() * 0.28,
+        0.24 + Math.random() * 0.14,
+        (Math.random() - 0.5) * 10
+      );
+    }
+  }
+
+  function collectConstructibleParts(group) {
+    const parts = [];
+    const nayaParts = [];
+    let maxY = 1.0;
+
+    function pushMeshPart(mesh) {
+      const geo = mesh.geometry;
+      if (geo && !geo.boundingBox) geo.computeBoundingBox();
+      const bb = geo?.boundingBox;
+      const geoMinY = bb ? bb.min.y : -0.5;
+      const geoMaxY = bb ? bb.max.y : 0.5;
+      const sy = mesh.scale.y;
+      const py = mesh.position.y;
+      const bottomY = py + geoMinY * sy;
+      const topY = py + geoMaxY * sy;
+      const height = Math.max(0.02, topY - bottomY);
+      const isNameplate = Boolean(mesh.userData?.isNameplate);
+      if (!isNameplate && topY > maxY) maxY = topY;
+      parts.push({
+        obj: mesh,
+        basePosY: py,
+        baseScaleX: mesh.scale.x,
+        baseScaleY: sy,
+        baseScaleZ: mesh.scale.z,
+        geoMinY,
+        bottomY,
+        topY,
+        height,
+        isNameplate,
+        isThin: height <= 0.36,
+      });
+    }
+
+    for (let i = 0; i < group.children.length; i++) {
+      const child = group.children[i];
+      if (child.userData?.isNayaMarker) {
+        nayaParts.push(child);
+        continue;
+      }
+      if (child.userData?.isFountainGroup) {
+        const py = child.position.y;
+        const geoMinY = -0.14;
+        const bottomY = py + geoMinY;
+        const topY = 2.02;
+        if (topY > maxY) maxY = topY;
+        parts.push({
+          obj: child,
+          basePosY: py,
+          baseScaleX: child.scale.x,
+          baseScaleY: child.scale.y,
+          baseScaleZ: child.scale.z,
+          geoMinY,
+          bottomY,
+          topY,
+          height: topY - bottomY,
+          isNameplate: false,
+          isThin: false,
+        });
+        continue;
+      }
+      if (child.isGroup) {
+        for (let j = 0; j < child.children.length; j++) {
+          const sub = child.children[j];
+          if (sub.isMesh) pushMeshPart(sub);
+        }
+        continue;
+      }
+      if (child.isMesh) {
+        pushMeshPart(child);
+      }
+    }
+
+    return { parts, nayaParts, maxY };
+  }
+
+  function applyHousePoseAtProgress(house, u) {
+    const parts = house._constructParts;
+    if (!parts) return;
+    const progress = Math.max(0, Math.min(1, u));
+
+    if (progress >= 1) {
+      for (let i = 0; i < parts.length; i++) {
+        const p = parts[i];
+        p.obj.visible = true;
+        p.obj.position.y = p.basePosY;
+        p.obj.scale.set(p.baseScaleX, p.baseScaleY, p.baseScaleZ);
+      }
+      if (house._nayaParts) {
+        for (let i = 0; i < house._nayaParts.length; i++) {
+          house._nayaParts[i].visible = true;
+        }
+      }
+      house.labelReveal = 1;
+      return;
+    }
+
+    const maxY = house.maxY || 8.2;
+    const minSpan = house.tier === 'burj' ? 1.4 : house.tier === 'bangla' ? 1.1 : 0.9;
+    const riseCeiling = maxY + 0.65;
+    // Ease-out upward climb: brisk base emergence, steady upward build, smooth settle at peak
+    const waveFrac = progress <= 0 ? 0 : 1 - Math.pow(1 - progress, 1.65);
+    const waveH = waveFrac * riseCeiling;
+
+    for (let i = 0; i < parts.length; i++) {
+      const p = parts[i];
+      if (p.isNameplate) {
+        if (progress < 0.8) {
+          p.obj.visible = false;
+        } else {
+          const npFrac = Math.min(1, (progress - 0.8) / 0.2);
+          const npScale = npFrac < 1 ? 1 - Math.pow(1 - npFrac, 3) + 0.1 * Math.sin(npFrac * Math.PI) : 1;
+          p.obj.visible = true;
+          p.obj.position.y = p.basePosY;
+          p.obj.scale.set(p.baseScaleX * npScale, p.baseScaleY * npScale, p.baseScaleZ * npScale);
+        }
+        continue;
+      }
+
+      if (waveH <= p.bottomY || progress <= 0) {
+        p.obj.visible = false;
+        p.obj.scale.y = Math.max(0.0001, p.baseScaleY * 0.0001);
+        p.obj.position.y = p.basePosY + p.geoMinY * p.baseScaleY;
+        continue;
+      }
+
+      const span = Math.max(p.height, Math.min(minSpan, Math.max(0.25, riseCeiling - p.bottomY)));
+      const rawFrac = Math.min(1, (waveH - p.bottomY) / span);
+      p.obj.visible = true;
+
+      if (p.isThin) {
+        const eased = 1 - Math.pow(1 - rawFrac, 2);
+        const xzScale = 0.82 + 0.18 * eased;
+        const sy = Math.max(0.001, eased);
+        p.obj.scale.set(p.baseScaleX * xzScale, p.baseScaleY * sy, p.baseScaleZ * xzScale);
+        p.obj.position.y = p.basePosY + p.geoMinY * p.baseScaleY * (1 - sy);
+      } else {
+        const sy = Math.max(0.001, rawFrac);
+        p.obj.scale.set(p.baseScaleX, p.baseScaleY * sy, p.baseScaleZ);
+        p.obj.position.y = p.basePosY + p.geoMinY * p.baseScaleY * (1 - sy);
+      }
+    }
+
+    house.labelReveal = progress < 0.8 ? 0 : Math.min(1, (progress - 0.8) / 0.2);
+    if (house._nayaParts && house.labelReveal <= 0.01) {
+      for (let i = 0; i < house._nayaParts.length; i++) {
+        house._nayaParts[i].visible = false;
+      }
+    }
+  }
+
+  function updateParticles(stepDt) {
+    if (!particlesActive) {
+      dustInst.visible = false;
+      sparkleInst.visible = false;
+      return;
+    }
+
+    let liveDust = 0;
+    for (let i = 0; i < MAX_DUST_PARTICLES; i++) {
+      const p = dustPool[i];
+      if (!p.active) continue;
+      p.age += stepDt;
+      if (p.age >= p.life) {
+        p.active = false;
+        continue;
+      }
+      p.x += p.vx * stepDt;
+      p.y += p.vy * stepDt;
+      p.z += p.vz * stepDt;
+      p.vx *= Math.max(0, 1 - stepDt * 2.2);
+      p.vz *= Math.max(0, 1 - stepDt * 2.2);
+      p.vy *= Math.max(0, 1 - stepDt * 1.1);
+
+      const t = p.age / p.life;
+      const swell = t < 0.3 ? 0.4 + (t / 0.3) * 0.75 : 1.15 * (1 - (t - 0.3) / 0.7);
+      const s = Math.max(0.01, p.baseScale * swell);
+      particleDummy.position.set(p.x, p.y, p.z);
+      particleDummy.rotation.set(0, 0, 0);
+      particleDummy.scale.setScalar(s);
+      particleDummy.updateMatrix();
+      dustInst.setMatrixAt(liveDust, particleDummy.matrix);
+      tmpParticleCol.setHex(p.colorHex);
+      dustInst.setColorAt(liveDust, tmpParticleCol);
+      liveDust++;
+    }
+    activeDustCount = liveDust;
+    dustInst.count = liveDust;
+    dustInst.visible = liveDust > 0;
+    if (liveDust > 0) {
+      dustInst.instanceMatrix.needsUpdate = true;
+      if (dustInst.instanceColor) dustInst.instanceColor.needsUpdate = true;
+    }
+
+    let liveSparkles = 0;
+    for (let i = 0; i < MAX_SPARKLE_PARTICLES; i++) {
+      const p = sparklePool[i];
+      if (!p.active) continue;
+      p.age += stepDt;
+      if (p.age >= p.life) {
+        p.active = false;
+        continue;
+      }
+      p.x += p.vx * stepDt;
+      p.y += p.vy * stepDt;
+      p.z += p.vz * stepDt;
+      const t = p.age / p.life;
+      const twinkle = Math.sin(t * Math.PI);
+      const s = Math.max(0.01, p.baseScale * twinkle);
+      particleDummy.position.set(p.x, p.y, p.z);
+      particleDummy.rotation.set(p.age * p.spin, p.age * p.spin * 1.3, 0);
+      particleDummy.scale.setScalar(s);
+      particleDummy.updateMatrix();
+      sparkleInst.setMatrixAt(liveSparkles, particleDummy.matrix);
+      tmpParticleCol.setHex(p.colorHex);
+      sparkleInst.setColorAt(liveSparkles, tmpParticleCol);
+      liveSparkles++;
+    }
+    activeSparkleCount = liveSparkles;
+    sparkleInst.count = liveSparkles;
+    sparkleInst.visible = liveSparkles > 0;
+    if (liveSparkles > 0) {
+      sparkleInst.instanceMatrix.needsUpdate = true;
+      if (sparkleInst.instanceColor) sparkleInst.instanceColor.needsUpdate = true;
+    }
+    particlesActive = liveDust > 0 || liveSparkles > 0;
+  }
 
   function getNayaTexture() {
     if (nayaTexture) return nayaTexture;
@@ -1038,6 +1494,19 @@ export function createHouseSystem(scene, glassTextures, options = {}) {
     perHouseBurjGlassMats.length = 0;
     burjFountains.length = 0;
     nayaMarkers.length = 0;
+    activeConstructions.clear();
+    pendingRiseSet.clear();
+    highlightedHouse = null;
+    beaconPopTimer = -1;
+    for (let i = 0; i < dustPool.length; i++) dustPool[i].active = false;
+    for (let i = 0; i < sparklePool.length; i++) sparklePool[i].active = false;
+    activeDustCount = 0;
+    activeSparkleCount = 0;
+    particlesActive = false;
+    dustInst.count = 0;
+    sparkleInst.count = 0;
+    dustInst.visible = false;
+    sparkleInst.visible = false;
     builtHouses = [];
     hitMeshes = [];
     beaconGroup.visible = false;
@@ -1060,6 +1529,7 @@ export function createHouseSystem(scene, glassTextures, options = {}) {
 
       const isNewToday = Boolean(entry.date && entry.date === todayStr);
 
+      let currentNayaMarker = null;
       if (isNewToday) {
         const ringMatNaya = new THREE.MeshBasicMaterial({
           color: 0xffd400,
@@ -1070,6 +1540,7 @@ export function createHouseSystem(scene, glassTextures, options = {}) {
         });
         perHouseDisposableMats.push(ringMatNaya);
         const nayaRing = new THREE.Mesh(nayaRingGeo, ringMatNaya);
+        nayaRing.userData.isNayaMarker = true;
         nayaRing.rotation.x = -Math.PI / 2;
         nayaRing.position.y = 0.22;
         model.group.add(nayaRing);
@@ -1082,6 +1553,7 @@ export function createHouseSystem(scene, glassTextures, options = {}) {
         });
         perHouseDisposableMats.push(spriteMat);
         const sprite = new THREE.Sprite(spriteMat);
+        sprite.userData.isNayaMarker = true;
         const baseY = entry.tier === 'burj' ? 25.0 : entry.tier === 'bangla' ? 13.3 : 8.9;
         const baseScaleX = entry.tier === 'burj' ? 3.8 : 3.2;
         const baseScaleY = entry.tier === 'burj' ? 1.66 : 1.4;
@@ -1089,7 +1561,7 @@ export function createHouseSystem(scene, glassTextures, options = {}) {
         sprite.scale.set(baseScaleX, baseScaleY, 1);
         model.group.add(sprite);
 
-        nayaMarkers.push({
+        currentNayaMarker = {
           sprite,
           spriteMat,
           ring: nayaRing,
@@ -1098,12 +1570,15 @@ export function createHouseSystem(scene, glassTextures, options = {}) {
           baseScaleX,
           baseScaleY,
           phase: builtHouses.length * 0.85,
-        });
+          house: null,
+        };
+        nayaMarkers.push(currentNayaMarker);
       }
 
       model.group.position.set(plotInfo.x, 0, plotInfo.z);
       model.group.rotation.y = plotInfo.rotY;
       housesRoot.add(model.group);
+      const constructInfo = collectConstructibleParts(model.group);
 
       const houseRecord = {
         username: entry.username,
@@ -1128,7 +1603,14 @@ export function createHouseSystem(scene, glassTextures, options = {}) {
         warmWallMat: model.warmWallMat || null,
         burjTrimMat: model.burjTrimMat || null,
         group: model.group,
+        maxY: constructInfo.maxY,
+        labelReveal: 1,
+        _constructParts: constructInfo.parts,
+        _nayaParts: constructInfo.nayaParts,
       };
+      if (currentNayaMarker) {
+        currentNayaMarker.house = houseRecord;
+      }
 
       const savedHex = loadSavedHouseColor(entry.username);
       if (savedHex) {
@@ -1186,9 +1668,188 @@ export function createHouseSystem(scene, glassTextures, options = {}) {
     return { username, color: saved, updated: Boolean(target) };
   }
 
+  function startConstruction(house, { delaySec = 0 } = {}) {
+    if (!house || !house._constructParts) return false;
+    pendingRiseSet.delete(house);
+
+    // Cap concurrent animations without leaving any older house half-built
+    if (!activeConstructions.has(house) && activeConstructions.size >= MAX_CONCURRENT_CONSTRUCTIONS) {
+      const oldest = activeConstructions.keys().next().value;
+      if (oldest) completeConstruction(oldest);
+    }
+
+    const duration = CONSTRUCTION_DURATIONS[house.tier] || CONSTRUCTION_DURATIONS.ghar;
+    const cleanDelay = Math.max(0, Number(delaySec) || 0);
+    const existing = activeConstructions.get(house);
+
+    const state = existing || {
+      house,
+      duration,
+      elapsed: -cleanDelay,
+      progress: 0,
+      startedBurst: false,
+      nextPuffAt: 0.14,
+    };
+    state.duration = duration;
+    state.elapsed = -cleanDelay;
+    state.progress = 0;
+    state.startedBurst = false;
+    state.nextPuffAt = 0.14;
+    activeConstructions.set(house, state);
+
+    applyHousePoseAtProgress(house, 0);
+
+    if (highlightedHouse === house) {
+      beaconGroup.visible = false;
+      beaconPopTimer = -1;
+    }
+
+    if (cleanDelay <= 0) {
+      state.startedBurst = true;
+      emitBaseBurst(house);
+      onConstructionStart?.(house);
+    }
+    return true;
+  }
+
+  function flushConstructionDelay(house = null) {
+    for (const state of activeConstructions.values()) {
+      if (house && state.house !== house) continue;
+      if (state.elapsed < 0) {
+        state.elapsed = 0;
+        if (!state.startedBurst) {
+          state.startedBurst = true;
+          emitBaseBurst(state.house);
+          onConstructionStart?.(state.house);
+        }
+      }
+    }
+  }
+
+  function queuePendingRise(house) {
+    if (!house || !house._constructParts) return false;
+    if (activeConstructions.has(house)) return false;
+    pendingRiseSet.add(house);
+    applyHousePoseAtProgress(house, 0);
+    if (highlightedHouse === house) {
+      beaconGroup.visible = false;
+    }
+    return true;
+  }
+
+  function isHouseFramedByCamera(house, camera) {
+    if (!house || !camera) return false;
+    const midY = house.tier === 'burj' ? 10 : house.tier === 'bangla' ? 5.5 : 3.6;
+    tmpProjVec.set(house.x, midY, house.z);
+    const dist = camera.position.distanceTo(tmpProjVec);
+    const maxDist = house.tier === 'burj' ? 280 : 240;
+    if (dist > maxDist) return false;
+    camera.updateMatrixWorld?.();
+    tmpProjVec.project(camera);
+    return (
+      Number.isFinite(tmpProjVec.x) &&
+      Number.isFinite(tmpProjVec.y) &&
+      tmpProjVec.z >= -1 &&
+      tmpProjVec.z <= 1 &&
+      Math.abs(tmpProjVec.x) <= 0.94 &&
+      Math.abs(tmpProjVec.y) <= 0.94
+    );
+  }
+
+  function checkPendingRises(camera) {
+    if (pendingRiseSet.size === 0 || !camera) return 0;
+    let started = 0;
+    scratchHouses.length = 0;
+    for (const house of pendingRiseSet) {
+      scratchHouses.push(house);
+    }
+    for (let i = 0; i < scratchHouses.length; i++) {
+      const house = scratchHouses[i];
+      if (isHouseFramedByCamera(house, camera)) {
+        if (startConstruction(house, { delaySec: 0 })) {
+          started++;
+        }
+      }
+    }
+    return started;
+  }
+
+  function completeConstruction(house) {
+    if (!house) return false;
+    const hadActive = activeConstructions.delete(house);
+    const hadPending = pendingRiseSet.delete(house);
+    applyHousePoseAtProgress(house, 1);
+    if (highlightedHouse === house) {
+      setHighlightedHouse(house);
+    }
+    return hadActive || hadPending;
+  }
+
+  function completeDelayedConstructions(excludeHouse = null) {
+    if (activeConstructions.size === 0) return 0;
+    scratchHouses.length = 0;
+    for (const st of activeConstructions.values()) {
+      if (st.house !== excludeHouse && st.elapsed < 0) {
+        scratchHouses.push(st.house);
+      }
+    }
+    for (let i = 0; i < scratchHouses.length; i++) {
+      completeConstruction(scratchHouses[i]);
+    }
+    return scratchHouses.length;
+  }
+
+  function completeAllConstructions() {
+    if (activeConstructions.size === 0 && pendingRiseSet.size === 0) return 0;
+    let count = 0;
+    scratchHouses.length = 0;
+    for (const house of activeConstructions.keys()) scratchHouses.push(house);
+    for (const house of pendingRiseSet) scratchHouses.push(house);
+    for (let i = 0; i < scratchHouses.length; i++) {
+      if (completeConstruction(scratchHouses[i])) count++;
+    }
+    return count;
+  }
+
+  function getConstructionState(house = null) {
+    if (!house) {
+      return {
+        activeCount: activeConstructions.size,
+        pendingCount: pendingRiseSet.size,
+        activeDustCount,
+        activeSparkleCount,
+      };
+    }
+    const st = activeConstructions.get(house);
+    if (st) {
+      return {
+        active: true,
+        pending: false,
+        waitingDelay: st.elapsed < 0,
+        progress: st.progress,
+        duration: st.duration,
+        elapsed: st.elapsed,
+        activeCount: activeConstructions.size,
+        pendingCount: pendingRiseSet.size,
+      };
+    }
+    return {
+      active: false,
+      pending: pendingRiseSet.has(house),
+      waitingDelay: false,
+      progress: pendingRiseSet.has(house) ? 0 : 1,
+      duration: CONSTRUCTION_DURATIONS[house.tier] || CONSTRUCTION_DURATIONS.ghar,
+      elapsed: 0,
+      activeCount: activeConstructions.size,
+      pendingCount: pendingRiseSet.size,
+    };
+  }
+
   function setHighlightedHouse(house) {
+    highlightedHouse = house || null;
     if (!house) {
       beaconGroup.visible = false;
+      beaconPopTimer = -1;
       return;
     }
     beaconGroup.position.set(house.x, 0, house.z);
@@ -1216,13 +1877,70 @@ export function createHouseSystem(scene, glassTextures, options = {}) {
     hereBubbleSprite.scale.set(avatarSpec.bubbleW, avatarSpec.bubbleH, 1);
     hereBubbleSprite.position.set(avatarSpec.x, activeBeacon.bubbleBaseY, avatarSpec.z);
 
-    beaconGroup.visible = true;
+    const hideMarker = activeConstructions.has(house) || pendingRiseSet.has(house);
+    beaconPopTimer = -1;
+    beaconRing.scale.set(1, 1, 1);
+    ringMat.opacity = 0.9;
+    beamMat.opacity = 0.16;
+    beaconGroup.visible = !hideMarker;
   }
 
   const dayWindowCol = new THREE.Color(0x7ec0ee);
   const nightWindowCol = new THREE.Color(0xffe194);
 
-  function update(elapsed, nightMix, eveningMix = 0) {
+  function update(elapsed, nightMix, eveningMix = 0, dt = null) {
+    let stepDt = 0;
+    if (Number.isFinite(dt) && dt !== null) {
+      stepDt = Math.max(0, Math.min(0.25, dt));
+    } else if (prevUpdateElapsed !== null && elapsed >= prevUpdateElapsed) {
+      stepDt = Math.min(2.0, elapsed - prevUpdateElapsed);
+    }
+    prevUpdateElapsed = elapsed;
+
+    // Advance active bottom-to-top house construction animations
+    if (activeConstructions.size > 0) {
+      scratchStates.length = 0;
+      for (const st of activeConstructions.values()) {
+        scratchStates.push(st);
+      }
+      for (let si = 0; si < scratchStates.length; si++) {
+        const state = scratchStates[si];
+        const prevElapsed = state.elapsed;
+        state.elapsed += stepDt;
+        if (state.elapsed < 0) {
+          applyHousePoseAtProgress(state.house, 0);
+          continue;
+        }
+        if (!state.startedBurst && prevElapsed < 0) {
+          state.startedBurst = true;
+          emitBaseBurst(state.house);
+          onConstructionStart?.(state.house);
+        }
+        state.progress = Math.min(1, state.elapsed / state.duration);
+        applyHousePoseAtProgress(state.house, state.progress);
+
+        if (state.progress < 0.94 && state.elapsed >= state.nextPuffAt) {
+          const maxY = state.house.maxY || 8.2;
+          const waveH = (1 - Math.pow(1 - state.progress, 1.65)) * (maxY + 0.65);
+          emitRisingPuff(state.house, waveH);
+          state.nextPuffAt = state.elapsed + 0.13;
+        }
+
+        if (state.progress >= 1) {
+          activeConstructions.delete(state.house);
+          applyHousePoseAtProgress(state.house, 1);
+          emitFinishBurst(state.house);
+          if (highlightedHouse === state.house) {
+            setHighlightedHouse(state.house);
+            beaconPopTimer = 0;
+          }
+          onConstructionComplete?.(state.house);
+        }
+      }
+    }
+
+    updateParticles(stepDt);
+
     const warmLit = Math.min(1, eveningMix * 0.72 + nightMix);
     mats.windowGlow.color.copy(dayWindowCol).lerp(nightWindowCol, warmLit);
     mats.windowGlow.emissiveIntensity = THREE.MathUtils.lerp(0.08, 3.1, warmLit);
@@ -1249,29 +1967,52 @@ export function createHouseSystem(scene, glassTextures, options = {}) {
 
     // Highlight beacon pulse + bouncing pink pin + waving resident + "Main yahan hun" bubble
     if (beaconGroup.visible) {
-      const s = 1 + Math.sin(elapsed * 4.5) * 0.06;
+      let popScale = 1;
+      if (beaconPopTimer >= 0) {
+        beaconPopTimer += stepDt;
+        const pt = Math.min(1, beaconPopTimer / 0.28);
+        popScale = pt < 1 ? 0.15 + 0.85 * (1 - Math.pow(1 - pt, 3)) + 0.12 * Math.sin(pt * Math.PI) : 1;
+        if (pt >= 1) beaconPopTimer = -1;
+      }
+      const basePinScale = highlightedHouse?.tier === 'burj' ? 1.25 : highlightedHouse?.tier === 'bangla' ? 1.12 : 1.0;
+      const baseAvatarScale = highlightedHouse?.tier === 'burj' ? 1.4 : highlightedHouse?.tier === 'bangla' ? 1.15 : 1.05;
+      const baseBubbleW = highlightedHouse?.tier === 'burj' ? 9.2 : highlightedHouse?.tier === 'bangla' ? 7.5 : 6.8;
+      const baseBubbleH = highlightedHouse?.tier === 'burj' ? 2.7 : highlightedHouse?.tier === 'bangla' ? 2.2 : 2.0;
+
+      const s = (1 + Math.sin(elapsed * 4.5) * 0.06) * popScale;
       beaconRing.scale.set(s, s, 1);
-      ringMat.opacity = 0.65 + Math.sin(elapsed * 4.5) * 0.25;
-      beamMat.opacity = 0.14 + Math.sin(elapsed * 3.0) * 0.06;
+      ringMat.opacity = (0.65 + Math.sin(elapsed * 4.5) * 0.25) * Math.min(1, popScale);
+      beamMat.opacity = (0.14 + Math.sin(elapsed * 3.0) * 0.06) * Math.min(1, popScale);
 
       const bounce = Math.abs(Math.sin(elapsed * 4.2)) * activeBeacon.bounceAmp;
       pinGroup.position.y = activeBeacon.pinBaseY + bounce;
       pinGroup.rotation.y = elapsed * 1.35;
+      pinGroup.scale.setScalar(basePinScale * popScale);
 
       residentBody.position.y = Math.abs(Math.sin(elapsed * 3.2)) * 0.06;
       waveArmPivot.rotation.z = 2.45 + Math.sin(elapsed * 7.2) * 0.38;
+      residentAvatarGroup.scale.setScalar(baseAvatarScale * popScale);
       hereBubbleSprite.position.y = activeBeacon.bubbleBaseY + Math.sin(elapsed * 3.8) * 0.14;
+      hereBubbleSprite.scale.set(baseBubbleW * popScale, baseBubbleH * popScale, 1);
     }
 
     // Glowing NAYA markers for today's new houses
     for (let i = 0; i < nayaMarkers.length; i++) {
       const m = nayaMarkers[i];
+      const rev = m.house ? (m.house.labelReveal ?? 1) : 1;
+      if (rev <= 0.01) {
+        m.sprite.visible = false;
+        m.ring.visible = false;
+        continue;
+      }
+      m.sprite.visible = true;
+      m.ring.visible = true;
       const pulse = Math.sin(elapsed * 3.6 + m.phase);
-      const scaleMul = 1 + pulse * 0.08;
+      const scaleMul = (1 + pulse * 0.08) * (0.65 + 0.35 * rev);
       m.sprite.position.y = m.baseY + pulse * 0.22;
       m.sprite.scale.set(m.baseScaleX * scaleMul, m.baseScaleY * scaleMul, 1);
-      m.spriteMat.opacity = 0.86 + pulse * 0.14;
-      m.ringMat.opacity = 0.48 + pulse * 0.26;
+      m.spriteMat.opacity = (0.86 + pulse * 0.14) * rev;
+      m.ringMat.opacity = (0.48 + pulse * 0.26) * rev;
     }
   }
 
@@ -1281,6 +2022,14 @@ export function createHouseSystem(scene, glassTextures, options = {}) {
     searchSuggestions,
     setHighlightedHouse,
     setHouseColor,
+    startConstruction,
+    flushConstructionDelay,
+    queuePendingRise,
+    checkPendingRises,
+    completeConstruction,
+    completeDelayedConstructions,
+    completeAllConstructions,
+    getConstructionState,
     update,
     materials: mats,
     getHouses: () => builtHouses,

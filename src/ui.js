@@ -36,6 +36,7 @@ export function createUIController({
   onAtmWithdraw,
   onDriveNearPlace,
   onWalkNearPlace,
+  onReturnToHouse,
 }) {
   const countPill = document.getElementById('count-pill');
   const houseCountEl = document.getElementById('house-count');
@@ -630,6 +631,10 @@ export function createUIController({
   function showHouseCard(house) {
     closePopovers();
     notFoundCard.classList.add('hidden');
+    metroStationCard?.classList?.add('hidden');
+    placeCard?.classList?.add('hidden');
+    activePlace = null;
+    activeStationId = null;
     activeHouse = house;
     setColorPickerOpen(false);
     hcHouseNo.textContent = `House No. ${house.plot}`;
@@ -665,6 +670,16 @@ export function createUIController({
 
     houseCard.classList.remove('hidden');
 
+    for (const entry of labelEntries) {
+      entry.el.classList.toggle('is-selected', entry.house === house);
+    }
+  }
+
+  function syncSelectedHouse(house) {
+    if (!house) return;
+    if (houseCard && !houseCard.classList.contains('hidden')) {
+      activeHouse = house;
+    }
     for (const entry of labelEntries) {
       entry.el.classList.toggle('is-selected', entry.house === house);
     }
@@ -1287,12 +1302,20 @@ export function createUIController({
     storyDownloadBtn.click();
   });
 
+  function closeStoryModal() {
+    if (storyModal.classList.contains('hidden')) return;
+    storyModal.classList.add('hidden');
+    if (activeHouse) {
+      onReturnToHouse?.(activeHouse);
+    }
+  }
+
   storyClose.addEventListener('click', () => {
     onUiClick?.();
-    storyModal.classList.add('hidden');
+    closeStoryModal();
   });
   storyModal.addEventListener('click', (e) => {
-    if (e.target === storyModal) storyModal.classList.add('hidden');
+    if (e.target === storyModal) closeStoryModal();
   });
 
   // Floating @username plates setup & per-frame projection
@@ -1342,6 +1365,13 @@ export function createUIController({
         continue;
       }
 
+      const labelReveal = item.house.labelReveal ?? 1;
+      if (labelReveal <= 0.01) {
+        item.el.style.opacity = '0';
+        item.el.style.pointerEvents = 'none';
+        continue;
+      }
+
       _proj.copy(item.worldPos).project(camera);
       if (_proj.z > 1 || _proj.z < -1 || Math.abs(_proj.x) > 1.08 || Math.abs(_proj.y) > 1.08) {
         item.el.style.opacity = '0';
@@ -1351,7 +1381,8 @@ export function createUIController({
 
       const sx = (_proj.x * 0.5 + 0.5) * width;
       const sy = (-_proj.y * 0.5 + 0.5) * height;
-      const alpha = dist <= fadeStart ? 1 : Math.max(0, 1 - (dist - fadeStart) / (maxDist - fadeStart));
+      const baseAlpha = dist <= fadeStart ? 1 : Math.max(0, 1 - (dist - fadeStart) / (maxDist - fadeStart));
+      const alpha = baseAlpha * labelReveal;
 
       item.el.style.opacity = alpha.toFixed(2);
       item.el.style.pointerEvents = alpha > 0.25 ? 'auto' : 'none';
@@ -1376,6 +1407,7 @@ export function createUIController({
     handleAtmPinKey,
     setSoundMuted,
     showHouseCard,
+    syncSelectedHouse,
     showNotFound,
     hideCards,
     closePopovers,
