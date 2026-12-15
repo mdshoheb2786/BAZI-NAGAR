@@ -738,6 +738,12 @@ export function createUIController({
     }
   }
 
+  // Iteration 14: exit button sirf rukne/hover par (main loop har frame batata hai)
+  function setExitButtonsVisible({ gaadi = false, helicopter = false } = {}) {
+    btnGaadiExit?.classList?.toggle('exit-hidden', !gaadi);
+    btnHeliExit?.classList?.toggle('exit-hidden', !helicopter);
+  }
+
   function setWeatherUI(weatherMode) {
     const isRain = weatherMode === 'rain';
     btnWeather?.classList?.toggle('is-rain', isRain);
@@ -1375,6 +1381,7 @@ export function createUIController({
     closePopovers,
     focusSearchPrompt,
     setActiveModeUI,
+    setExitButtonsVisible,
     setWeatherUI,
     buildHouseLabels,
     updateHouseLabels,

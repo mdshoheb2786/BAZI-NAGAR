@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bazi-nagar-shell-v8';
+const CACHE_NAME = 'bazi-nagar-shell-v9';
 
 const APP_SHELL_URLS = [
   './',

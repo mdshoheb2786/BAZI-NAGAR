@@ -984,6 +984,24 @@ function animate() {
   placesWorld.update(elapsed, nightMix, eveningMix);
   explorerModes.update(dt, elapsed, nightMix, camera, controls, houseSystem.getHouses(), eveningMix);
 
+  // Iteration 14: "utro" button sirf jab gaadi ruki ho / heli hover par ho
+  {
+    const modeNow = explorerModes.getActiveMode();
+    const carSt = explorerModes.getCarState();
+    const heliSt = explorerModes.getHeliState();
+    const gaadiStopped =
+      modeNow === 'gaadi' && Math.abs(carSt.speed) < 0.4 && Math.abs(explorerModes.getAudioState().carGas || 0) < 0.05;
+    const heliHover =
+      modeNow === 'helicopter' &&
+      Math.abs(heliSt.forwardVel) < 0.6 &&
+      Math.abs(heliSt.vertVel) < 0.6 &&
+      Math.abs(heliSt.yawVel) < 0.08 &&
+      Math.abs(heliSt.forwardInput || 0) < 0.05 &&
+      Math.abs(heliSt.altInput || 0) < 0.05 &&
+      Math.abs(heliSt.turnInput || 0) < 0.05;
+    ui.setExitButtonsVisible({ gaadi: gaadiStopped, helicopter: heliHover });
+  }
+
   const activeMode = explorerModes.getActiveMode();
   if (lightingMode !== lastAppliedUiLighting) {
     lastAppliedUiLighting = lightingMode;

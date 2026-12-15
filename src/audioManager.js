@@ -3,8 +3,8 @@
 // seamless loop + assets/car_rev.mp3 start/accelerate rev), with the
 // procedural engine kept as a quiet body layer and full fallback.
 // Starts muted per browser autoplay rules and unlocks cleanly on first tap / toggle.
-// Master chain uses gain staging -> glue compressor -> peak limiter to stay loud & clear
-// on phone speakers without clipping or harsh distortion.
+// Iteration 14: awaaz phat rahi thi (car+city+heli sab clip) — master aur har bus
+// kaafi neeche, compressor pehle pakadta hai, limiter -3dB par. Saaf pehle, tez baad me.
 
 const FOUNTAIN_SPOTS = [
   { x: 0, z: -82, radius: 136, weight: 1.0 },     // Downtown Grand Central Fountain
@@ -284,8 +284,8 @@ export function createAudioManager() {
     scrubFilterHz: 1400,
     fountainProximity: 0,
     riverProximity: 0,
-    compressorThreshold: -9.5,
-    limiterThreshold: -1.6,
+    compressorThreshold: -18,
+    limiterThreshold: -3,
     events: {
       bird: 0,
       cricket: 0,
@@ -360,18 +360,18 @@ export function createAudioManager() {
     masterGain.gain.value = 0;
 
     glueCompressor = ctx.createDynamicsCompressor();
-    glueCompressor.threshold.value = -9.5;
-    glueCompressor.knee.value = 14;
-    glueCompressor.ratio.value = 2.0;
-    glueCompressor.attack.value = 0.02;
-    glueCompressor.release.value = 0.3;
+    glueCompressor.threshold.value = -18;
+    glueCompressor.knee.value = 18;
+    glueCompressor.ratio.value = 3.5;
+    glueCompressor.attack.value = 0.008;
+    glueCompressor.release.value = 0.24;
 
     peakLimiter = ctx.createDynamicsCompressor();
-    peakLimiter.threshold.value = -1.6;
-    peakLimiter.knee.value = 2;
-    peakLimiter.ratio.value = 16;
-    peakLimiter.attack.value = 0.002;
-    peakLimiter.release.value = 0.14;
+    peakLimiter.threshold.value = -3;
+    peakLimiter.knee.value = 1;
+    peakLimiter.ratio.value = 20;
+    peakLimiter.attack.value = 0.001;
+    peakLimiter.release.value = 0.12;
 
     masterGain.connect(glueCompressor);
     glueCompressor.connect(peakLimiter);
@@ -384,7 +384,7 @@ export function createAudioManager() {
 
     // Dedicated UI bus (clean, punchy, protected by master limiter)
     uiGain = ctx.createGain();
-    uiGain.gain.value = 0.98;
+    uiGain.gain.value = 0.55;
     uiGain.connect(masterGain);
 
     // =========================================================================
@@ -824,7 +824,7 @@ export function createAudioManager() {
       });
   }
 
-  function playCarRev(now, level = 0.85) {
+  function playCarRev(now, level = 0.42) {
     if (!isSoundLive() || !carGain || !carRevBuffer) return false;
     if (now - lastRevAt < 2.6) return false;
     lastRevAt = now;
@@ -852,7 +852,7 @@ export function createAudioManager() {
   function syncMasterGain() {
     if (!ctx || !masterGain) return;
     const now = ctx.currentTime;
-    const target = !muted && !loadingActive ? 0.92 : 0;
+    const target = !muted && !loadingActive ? 0.38 : 0;
     telemetry.masterTarget = target;
     setParam(masterGain.gain, target, now, 0.05);
   }
@@ -1076,7 +1076,7 @@ export function createAudioManager() {
     accelEnv = Math.max(accelEnv, 0.78);
     // User's supercar rev recording announces the start (procedural bark
     // below stays as body, and as fallback until the clip loads).
-    playCarRev(now, 0.9);
+    playCarRev(now, 0.45);
     if (engBodyFilter) {
       engBodyFilter.frequency.setTargetAtTime(1480, now, 0.045);
     }
@@ -1459,13 +1459,13 @@ export function createAudioManager() {
     let ambTarget = 0;
     if (isAudible) {
       if (currentMode === 'gaadi') {
-        ambTarget = 0.30 - currentNightMix * 0.08;
+        ambTarget = 0.15 - currentNightMix * 0.04;
       } else if (currentMode === 'helicopter') {
-        ambTarget = 0.26 - currentNightMix * 0.07;
+        ambTarget = 0.13 - currentNightMix * 0.035;
       } else if (currentMode === 'metro') {
-        ambTarget = 0.42 - currentNightMix * 0.10;
+        ambTarget = 0.22 - currentNightMix * 0.05;
       } else {
-        ambTarget = 0.72 - currentNightMix * 0.14 - currentEveningMix * 0.04;
+        ambTarget = 0.38 - currentNightMix * 0.08 - currentEveningMix * 0.02;
       }
       ambTarget = Math.max(0, ambTarget);
     }
@@ -1530,17 +1530,17 @@ export function createAudioManager() {
 
       const bodyCutoff = 760 + rpm * 1280 + accelEnv * 620;
       const formantFreq = 350 + rpm * 360 + accelEnv * 140;
-      const formantGainDb = 4.0 + accelEnv * 2.5;
+      const formantGainDb = 1.5 + accelEnv * 1.0;
       const snarlLevel = 0.22 + accelEnv * 0.18 + speedRatio * 0.08;
       const upperLevel = 0.22 + accelEnv * 0.10 + speedRatio * 0.04;
-      const preLevel = 0.64 + accelEnv * 0.28 + speedRatio * 0.14;
+      const preLevel = 0.4 + accelEnv * 0.16 + speedRatio * 0.08;
       // Recording is the main engine voice; procedural layer drops to a
       // quiet body underneath (full level only until the sample loads).
       const sampleReady = Boolean(carSampleBuffer);
       const engBusLevel =
-        (0.74 + speedRatio * 0.14 + accelEnv * 0.10) * (sampleReady ? 0.32 : 1);
+        (0.5 + speedRatio * 0.1 + accelEnv * 0.07) * (sampleReady ? 0.12 : 1);
       const sampleLevel = sampleReady
-        ? clamp(0.34 + speedRatio * 0.34 + accelEnv * 0.3, 0, 0.95)
+        ? clamp(0.18 + speedRatio * 0.2 + accelEnv * 0.17, 0, 0.55)
         : 0;
       const sampleRate = 0.72 + rpm * 0.62 + accelEnv * 0.08;
       telemetry.carSampleTarget = sampleLevel;
@@ -1548,19 +1548,19 @@ export function createAudioManager() {
       if (carSampleSrc) setParam(carSampleSrc.playbackRate, sampleRate, now, 0.12);
       // Strong fresh throttle press = supercar rev clip (cooldown inside).
       if (accelEnv > 0.62 && prevAccelEnv <= 0.62 && speedAbs < 26) {
-        playCarRev(now, 0.8);
+        playCarRev(now, 0.4);
       }
 
-      const intakeLevel = 0.12 + accelEnv * 0.44 + speedRatio * 0.14;
+      const intakeLevel = 0.05 + accelEnv * 0.18 + speedRatio * 0.06;
       const intakeFreq = 500 + rpm * 860 + accelEnv * 260;
-      const roadLevel = speedRatio * (0.42 + currentRainMix * 0.12) + turnEnv * 0.14;
+      const roadLevel = speedRatio * (0.18 + currentRainMix * 0.05) + turnEnv * 0.06;
       const roadFreq = 340 + speedRatio * 560 + currentRainMix * 240;
-      const scrubLevel = brakeEnv * 0.30 + turnEnv * 0.34;
+      const scrubLevel = brakeEnv * 0.13 + turnEnv * 0.15;
       const scrubFreq = brakeEnv > turnEnv ? 1620 - speedRatio * 220 : 1200 + speedRatio * 520;
-      const brakeLowLevel = brakeEnv * 0.46;
+      const brakeLowLevel = brakeEnv * 0.2;
       const revWhineLevel = currentSpeed < -0.6 ? clamp(Math.abs(currentSpeed) / 10, 0, 1) * 0.11 : 0;
 
-      const carBusLevel = clamp(0.82 + speedRatio * 0.12 + accelEnv * 0.06, 0, 1.0);
+      const carBusLevel = clamp(0.48 + speedRatio * 0.08 + accelEnv * 0.04, 0, 0.6);
 
       telemetry.carGear = gearInfo.gear;
       telemetry.engineFundamentalHz = f0;
@@ -1625,7 +1625,7 @@ export function createAudioManager() {
     if (isAudible && currentMode === 'helicopter') {
       const hLoad = clamp(safeFinite(heliLoad, 0), 0, 1);
       const rotorHz = 12.6 + hLoad * 3.8;
-      const heliBusLevel = 0.86 + hLoad * 0.14;
+      const heliBusLevel = 0.42 + hLoad * 0.1;
 
       telemetry.rotorLfoHz = rotorHz;
       telemetry.heliTarget = heliBusLevel;
@@ -1638,7 +1638,7 @@ export function createAudioManager() {
       setParam(turbineOsc1.frequency, 700 + hLoad * 280, now, 0.2);
       setParam(turbineOsc2.frequency, 1400 + hLoad * 560, now, 0.2);
       setParam(turbineFilter.frequency, 980 + hLoad * 420, now, 0.2);
-      setParam(turbineGain.gain, 0.12 + hLoad * 0.06, now, 0.15);
+      setParam(turbineGain.gain, 0.06 + hLoad * 0.03, now, 0.15);
       setParam(heliGain.gain, heliBusLevel, now, 0.12);
     } else {
       telemetry.heliTarget = 0;
@@ -1651,7 +1651,7 @@ export function createAudioManager() {
     if (metroGain) {
       if (isAudible && currentMode === 'metro') {
         const mRatio = clamp(Math.abs(safeFinite(metroSpeed, 0)) / 24, 0, 1);
-        const mTarget = 0.28 + mRatio * 0.42;
+        const mTarget = 0.15 + mRatio * 0.22;
         telemetry.metroTarget = mTarget;
         setParam(metroGain.gain, mTarget, now, 0.12);
         setParam(metroHumOsc.frequency, 96 + mRatio * 115, now, 0.12);
