@@ -110,6 +110,8 @@ export function createUIController({
   const kahanMenu = document.getElementById('kahan-menu');
   const houseCard = document.getElementById('house-card');
   const houseCardClose = document.getElementById('house-card-close');
+  const hcColorToggle = document.getElementById('hc-color-toggle');
+  const hcColorSection = document.getElementById('hc-color-section');
   const hcHouseNo = document.getElementById('hc-house-no');
   const hcTier = document.getElementById('hc-tier');
   const hcNaya = document.getElementById('hc-naya');
@@ -435,6 +437,7 @@ export function createUIController({
     if (!metroStationCard || !station) return;
     closePopovers();
     houseCard.classList.add('hidden');
+    setColorPickerOpen(false);
     notFoundCard.classList.add('hidden');
     placeCard?.classList?.add('hidden');
     activeHouse = null;
@@ -593,8 +596,25 @@ export function createUIController({
     hideSearchSuggestions();
   }
 
+  function setColorPickerOpen(open) {
+    const isOpen = Boolean(open);
+    hcColorSection?.classList?.toggle('hidden', !isOpen);
+    hcColorToggle?.classList?.toggle('active', isOpen);
+    hcColorToggle?.setAttribute?.('aria-expanded', String(isOpen));
+  }
+
+  function syncColorToggleAccent(hex) {
+    if (!hcColorToggle) return;
+    const clean = String(hex || '').trim().toUpperCase();
+    hcColorToggle.classList?.toggle('has-custom', Boolean(clean));
+    if (hcColorToggle.style) {
+      hcColorToggle.style.borderColor = clean || '';
+    }
+  }
+
   function hideCards() {
     houseCard.classList.add('hidden');
+    setColorPickerOpen(false);
     notFoundCard.classList.add('hidden');
     metroStationCard?.classList?.add('hidden');
     placeCard?.classList?.add('hidden');
@@ -611,7 +631,8 @@ export function createUIController({
     closePopovers();
     notFoundCard.classList.add('hidden');
     activeHouse = house;
-    hcHouseNo.textContent = `House #${house.plot}`;
+    setColorPickerOpen(false);
+    hcHouseNo.textContent = `House No. ${house.plot}`;
     hcTier.textContent = house.tierLabel;
     hcNaya?.classList?.toggle('hidden', !house.isNewToday);
     hcUsername.textContent = `@${house.username}`;
@@ -636,6 +657,7 @@ export function createUIController({
     }
 
     const activeHex = String(house.customColor || '').toUpperCase();
+    syncColorToggleAccent(activeHex);
     for (const dot of houseColorDots) {
       const dotHex = String(dot.dataset?.color || '').toUpperCase();
       dot.classList.toggle('active', dotHex === activeHex);
@@ -651,6 +673,7 @@ export function createUIController({
   function showNotFound() {
     closePopovers();
     houseCard.classList.add('hidden');
+    setColorPickerOpen(false);
     activeHouse = null;
     notFoundCard.classList.remove('hidden');
   }
@@ -895,6 +918,7 @@ export function createUIController({
     const willOpen = kahanMenu.classList.contains('hidden');
     if (willOpen) {
       houseCard.classList.add('hidden');
+      setColorPickerOpen(false);
       notFoundCard.classList.add('hidden');
       kahanMenu.classList.remove('hidden');
       btnKahan.classList.add('active');
@@ -1075,7 +1099,14 @@ export function createUIController({
   atmWithdraw100?.addEventListener('click', () => handleAtmCashPress(100));
   atmWithdraw500?.addEventListener('click', () => handleAtmCashPress(500));
 
-  // House colour picker swatches ("Apna ghar sajao")
+  // House colour picker toggle & swatches ("Apna ghar sajao")
+  hcColorToggle?.addEventListener('click', () => {
+    onUiClick?.();
+    if (!hcColorSection) return;
+    const isHidden = hcColorSection.classList.contains('hidden');
+    setColorPickerOpen(isHidden);
+  });
+
   for (const dot of houseColorDots) {
     dot.addEventListener('click', () => {
       onUiClick?.();
@@ -1085,6 +1116,7 @@ export function createUIController({
       for (const d of houseColorDots) {
         d.classList.toggle('active', String(d.dataset?.color || '').toUpperCase() === chosenUpper);
       }
+      syncColorToggleAccent(chosenUpper);
       onHouseColor?.(activeHouse, chosenHex);
     });
   }

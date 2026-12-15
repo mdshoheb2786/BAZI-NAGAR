@@ -5,19 +5,17 @@
 
 const FOUNTAIN_SPOTS = [
   { x: 0, z: -82, radius: 136, weight: 1.0 },     // Downtown Grand Central Fountain
-  { x: -107, z: -105, radius: 82, weight: 0.85 }, // Paheli Mohalla Park Fountain
-  { x: 107, z: -105, radius: 82, weight: 0.85 },  // Case Colony Park Fountain
-  { x: -107, z: 128, radius: 82, weight: 0.85 },  // Hisaab Heights Park Fountain
-  { x: 107, z: 128, radius: 82, weight: 0.85 },   // Kahani Chowk Park Fountain
+  { x: 107, z: 128, radius: 74, weight: 0.72 },   // Bazi Park Pond
 ];
 
 const PLAZA_SPOTS = [
   { x: 0, z: 0, radius: 112, weight: 1.0 },        // Bazi Tower Plaza
   { x: 0, z: -82, radius: 100, weight: 0.95 },     // Downtown Plaza
-  { x: -107, z: -105, radius: 74, weight: 0.78 },  // Paheli Mohalla Central Park
-  { x: 107, z: -105, radius: 74, weight: 0.78 },   // Case Colony Central Park
-  { x: -107, z: 128, radius: 74, weight: 0.78 },   // Hisaab Heights Central Park
-  { x: 107, z: 128, radius: 74, weight: 0.78 },    // Kahani Chowk Central Park
+  { x: -55, z: -47, radius: 58, weight: 0.78 },    // Chai Nukkad Plaza
+  { x: -107, z: -105, radius: 74, weight: 0.72 },  // Case Colony West Park
+  { x: 107, z: -105, radius: 74, weight: 0.72 },   // Case Colony East Park
+  { x: -107, z: 128, radius: 74, weight: 0.78 },   // Hisaab Heights Plaza (Hisaab Bank)
+  { x: 107, z: 128, radius: 74, weight: 0.78 },    // Kahani Chowk Plaza (Bazi Park)
 ];
 
 const RIVER_Z_MIN = 38;

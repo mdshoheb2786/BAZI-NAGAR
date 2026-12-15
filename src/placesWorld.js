@@ -249,7 +249,6 @@ export function createPlacesWorld(scene) {
 
   // Shared materials
   const stoneMat = new THREE.MeshLambertMaterial({ color: 0xe2e8f0 });
-  const creamMat = new THREE.MeshLambertMaterial({ color: 0xfef8ec });
   const woodMat = new THREE.MeshLambertMaterial({ color: 0x8b5a2b });
   const postMetalMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
   const yellowAccentMat = new THREE.MeshStandardMaterial({
@@ -266,15 +265,9 @@ export function createPlacesWorld(scene) {
     roughness: 0.14,
     metalness: 0.22,
   });
-  const warmWinMat = new THREE.MeshStandardMaterial({
-    color: 0x7ec0ee,
-    emissive: 0xffd166,
-    emissiveIntensity: 0.15,
-    roughness: 0.2,
-  });
 
   // =========================================================================
-  // 1. INSTANCED ATM BOOTHS (near all 4 metro stations + Paheli Chowk + Chai)
+  // 1. INSTANCED ATM BOOTHS (near all 4 metro stations + Case Colony Park + Chai)
   // =========================================================================
   const atmBodyGeo = new THREE.BoxGeometry(1.45, 2.35, 1.25);
   const atmCanopyGeo = new THREE.BoxGeometry(1.66, 0.42, 1.48);
@@ -338,14 +331,9 @@ export function createPlacesWorld(scene) {
   placesRoot.add(atmChassisInst, atmCanopyInst, atmScreenInst, atmSlotInst, atmSignInst);
 
   // =========================================================================
-  // 2. INSTANCED SIGNBOARD POSTS & PLAZA NIGHT LAMPS ACROSS ALL 5 PLACES
+  // 2. INSTANCED SIGNBOARD POSTS & PLAZA NIGHT LAMPS ACROSS PLACES
   // =========================================================================
   const postPositions = [
-    { x: -107, z: -91, h: 3.2 },  // Paheli Chowk sign
-    { x: -115, z: -113, h: 2.8 }, // Paheli Board 1
-    { x: -99, z: -113, h: 2.8 },  // Paheli Board 2
-    { x: 100, z: -93, h: 3.2 },   // Case Thana sign
-    { x: 101, z: -102, h: 2.9 },  // Top Jasoos Board
     { x: -100, z: 117, h: 3.2 },  // Hisaab Bank sign
     { x: -101, z: 122, h: 2.9 },  // Weekly Hisaab Board
     { x: 100, z: 117, h: 3.2 },   // Bazi Park sign
@@ -363,10 +351,8 @@ export function createPlacesWorld(scene) {
   });
   placesRoot.add(signPostInst);
 
-  // Instanced Warm Plaza Lanterns at all 5 places for bright night atmosphere
+  // Instanced Warm Plaza Lanterns at Hisaab Bank, Bazi Park & Chai Nukkad
   const placeLanterns = [
-    [-117, -116], [-97, -116], [-117, -94],
-    [97, -116], [117, -116], [117, -94],
     [-117, 138], [-97, 138], [-117, 118],
     [97, 138], [117, 138], [117, 118],
     [-61, -43], [-50, -53],
@@ -414,188 +400,7 @@ export function createPlacesWorld(scene) {
   }
 
   // =========================================================================
-  // 3. PLACE 1: PAHELI CHOWK ("?" Fountain + Paheli Boards + Hindi Signboard)
-  // =========================================================================
-  const pcBaseParts = [
-    makeCylGeo(5.1, 5.4, 0.65, 24, -107, 0.5, -105),
-    makeCylGeo(1.7, 2.0, 1.35, 16, -107, 1.05, -105),
-  ];
-  const pcBaseMesh = new THREE.Mesh(mergeBufferGeometries(pcBaseParts), stoneMat);
-  pcBaseMesh.receiveShadow = true;
-  for (const g of pcBaseParts) g.dispose();
-
-  const pcPoolMesh = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 4.4, 0.5, 24), waterMat);
-  pcPoolMesh.position.set(-107, 0.62, -105);
-
-  const pcQuestionMark = createQuestionSculpture(yellowAccentMat);
-  pcQuestionMark.position.set(-107, 3.6, -105);
-  pcQuestionMark.userData.placeId = 'paheli-chowk';
-  interactiveMeshes.push(pcQuestionMark);
-  placesRoot.add(pcBaseMesh, pcPoolMesh, pcQuestionMark);
-
-  // Paheli Boards & Signboard
-  const paheliTex1 = createBoardTexture(
-    '❓ पहेली #1 · PAHELI BOARD',
-    [
-      'ऐसी कौन सी चीज़ है जो',
-      'जितनी बढ़ती है उतनी कम होती है?',
-      'सोचो सोचो! (Tap to check)',
-      'उत्तर: उम्र (Age)!',
-    ],
-    '#1e1b4b',
-    '#ffd400',
-    '#ffd400'
-  );
-  const paheliTex2 = createBoardTexture(
-    '❓ पहेली #2 · DIMAGBAZI',
-    [
-      'बिना पैर के चलता हूँ,',
-      'बिना मुंह के समय बताता हूँ!',
-      'बताओ मैं कौन हूँ?',
-      'उत्तर: घड़ी (Clock)!',
-    ],
-    '#31102f',
-    '#fb7185',
-    '#fb7185'
-  );
-  makeInteractiveBoard(paheliTex1, 4.4, 2.6, -115, 2.55, -113, 0.25, 'paheli-chowk');
-  makeInteractiveBoard(paheliTex2, 4.4, 2.6, -99, 2.55, -113, -0.25, 'paheli-chowk');
-  makeInteractiveBoard(
-    createSignTexture('पहेली चौक', 'Paheli Chowk', '#1e1b4b', '#fb7185'),
-    4.8,
-    1.5,
-    -107,
-    3.2,
-    -91,
-    0,
-    'paheli-chowk'
-  );
-
-  // =========================================================================
-  // 4. PLACE 2: CASE THANA (Police Station + Red/Blue Beacon + Top Jasoos Board)
-  // =========================================================================
-  const policeNavyMat = new THREE.MeshLambertMaterial({ color: 0x1e3a8a });
-  const redBeaconMat = new THREE.MeshStandardMaterial({
-    color: 0xef4444,
-    emissive: 0xff2020,
-    emissiveIntensity: 1.4,
-    roughness: 0.2,
-  });
-  const blueBeaconMat = new THREE.MeshStandardMaterial({
-    color: 0x3b82f6,
-    emissive: 0x2563eb,
-    emissiveIntensity: 1.4,
-    roughness: 0.2,
-  });
-
-  const thanaWallsGeo = mergeBufferGeometries([
-    makeBoxGeo(11.4, 0.5, 8.6, 109.5, 0.4, -108.5),  // plinth
-    makeBoxGeo(10.4, 4.4, 7.6, 109.5, 2.8, -108.5),  // main station block
-    makeBoxGeo(4.8, 0.35, 2.4, 109.5, 3.85, -103.6), // entrance porch roof
-    makeCylGeo(0.22, 0.24, 3.4, 8, 107.5, 2.0, -102.8),
-    makeCylGeo(0.22, 0.24, 3.4, 8, 111.5, 2.0, -102.8),
-  ]);
-  const thanaWallsMesh = new THREE.Mesh(thanaWallsGeo, creamMat);
-  thanaWallsMesh.castShadow = true;
-  thanaWallsMesh.receiveShadow = true;
-  thanaWallsMesh.userData.placeId = 'case-thana';
-
-  const thanaTrimGeo = mergeBufferGeometries([
-    makeBoxGeo(10.8, 0.65, 8.0, 109.5, 5.2, -108.5),  // navy roof fascia
-    makeBoxGeo(10.5, 0.85, 7.7, 109.5, 1.05, -108.5), // navy base dado
-    makeBoxGeo(2.0, 2.7, 0.16, 109.5, 1.95, -104.65), // station door
-    makeBoxGeo(1.8, 0.45, 1.0, 109.5, 5.7, -105.6),   // rooftop siren bar
-    // Parked patrol jeep silhouette outside
-    makeBoxGeo(2.0, 1.05, 3.6, 117.0, 0.85, -99.5, 0, -0.35, 0),
-    makeBoxGeo(1.75, 0.72, 1.8, 117.0, 1.68, -99.8, 0, -0.35, 0),
-  ]);
-  const thanaTrimMesh = new THREE.Mesh(thanaTrimGeo, policeNavyMat);
-  thanaTrimMesh.castShadow = true;
-  thanaTrimMesh.userData.placeId = 'case-thana';
-
-  const thanaWinGeo = mergeBufferGeometries([
-    makeBoxGeo(2.1, 1.4, 0.16, 106.5, 2.9, -104.64),
-    makeBoxGeo(2.1, 1.4, 0.16, 112.5, 2.9, -104.64),
-    makeBoxGeo(0.16, 1.4, 3.2, 104.24, 2.9, -108.5),
-  ]);
-  const thanaWinMesh = new THREE.Mesh(thanaWinGeo, warmWinMat);
-
-  const policeRedLight = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 6), redBeaconMat);
-  policeRedLight.position.set(108.9, 6.08, -105.6);
-  const policeBlueLight = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 6), blueBeaconMat);
-  policeBlueLight.position.set(110.1, 6.08, -105.6);
-
-  placesRoot.add(thanaWallsMesh, thanaTrimMesh, thanaWinMesh, policeRedLight, policeBlueLight);
-  interactiveMeshes.push(thanaWallsMesh, thanaTrimMesh);
-
-  // Dynamic Top Jasoos Board (uses resident names dynamically, generic placeholders before load)
-  const jasoosCanvas = document.createElement('canvas');
-  jasoosCanvas.width = 512;
-  jasoosCanvas.height = 320;
-  const jasoosTex = new THREE.CanvasTexture(jasoosCanvas);
-  jasoosTex.colorSpace = THREE.SRGBColorSpace;
-
-  function renderTopJasoosBoard(residentsList = []) {
-    const ctx = jasoosCanvas.getContext('2d');
-    const w = jasoosCanvas.width;
-    const h = jasoosCanvas.height;
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = '#2dd4bf';
-    ctx.lineWidth = 10;
-    ctx.strokeRect(5, 5, w - 10, h - 10);
-
-    ctx.fillStyle = '#2dd4bf';
-    ctx.fillRect(12, 12, w - 24, 62);
-    ctx.fillStyle = '#062624';
-    ctx.font = '900 30px "Baloo 2", "Nunito", system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('🔍 टॉप जासूस · TOP JASOOS', w / 2, 44);
-
-    const names = [];
-    if (Array.isArray(residentsList) && residentsList.length > 0) {
-      const sorted = [...residentsList].sort((a, b) => {
-        const rank = { burj: 3, bangla: 2, ghar: 1 };
-        return (rank[b.tier] || 1) - (rank[a.tier] || 1);
-      });
-      for (let i = 0; i < Math.min(3, sorted.length); i++) {
-        names.push(`#${i + 1} @${sorted[i].username}`);
-      }
-    }
-    const fallbacks = ['#1 @jasoos_bazi', '#2 @dimag_detective', '#3 @khoj_master'];
-    while (names.length < 3) {
-      names.push(fallbacks[names.length]);
-    }
-
-    const badges = ['🥇', '🥈', '🥉'];
-    names.forEach((label, idx) => {
-      const y = 122 + idx * 58;
-      ctx.fillStyle = idx === 0 ? 'rgba(255, 212, 0, 0.16)' : 'rgba(255, 255, 255, 0.06)';
-      ctx.fillRect(36, y - 22, w - 72, 46);
-      ctx.fillStyle = idx === 0 ? '#ffd400' : '#f8fafc';
-      ctx.font = '800 26px "Nunito", system-ui, sans-serif';
-      ctx.fillText(`${badges[idx]}  ${label}`, w / 2, y + 2);
-    });
-
-    jasoosTex.needsUpdate = true;
-  }
-  renderTopJasoosBoard([]);
-
-  makeInteractiveBoard(jasoosTex, 4.8, 2.9, 101, 2.65, -102, 0.25, 'case-thana');
-  makeInteractiveBoard(
-    createSignTexture('केस थाना', 'Case Thana · Police', '#1e3a8a', '#ffd400'),
-    5.0,
-    1.5,
-    100,
-    3.2,
-    -93,
-    0,
-    'case-thana'
-  );
-
-  // =========================================================================
-  // 5. PLACE 3: HISAAB BANK (Calculator Facade + Weekly Hisaab Board)
+  // 3. HISAAB BANK (Calculator Facade + Weekly Hisaab Board)
   // =========================================================================
   const bankGreenMat = new THREE.MeshLambertMaterial({ color: 0x065f46 });
   const bankGoldMat = new THREE.MeshStandardMaterial({
@@ -679,7 +484,7 @@ export function createPlacesWorld(scene) {
   );
 
   // =========================================================================
-  // 6. PLACE 4: BAZI PARK (Animated Swings + Pond + Selfie Board "BAZI NAGAR")
+  // 4. BAZI PARK (Animated Swings + Pond + Selfie Board "BAZI NAGAR")
   // =========================================================================
   const swingFrameColorMat = new THREE.MeshLambertMaterial({ color: 0xf97316 });
   const swingSeatMat = new THREE.MeshLambertMaterial({ color: 0xffd400 });
@@ -753,7 +558,7 @@ export function createPlacesWorld(scene) {
   );
 
   // =========================================================================
-  // 7. PLACE 5: CHAI DUKAAN NUKKAD (Corner Tea Stall + Fairy Bulbs + Menu)
+  // 5. CHAI DUKAAN NUKKAD (Corner Tea Stall + Fairy Bulbs + Menu)
   // =========================================================================
   const chaiRoofMat = new THREE.MeshLambertMaterial({ color: 0xc8553d });
   const chaiWoodGeo = mergeBufferGeometries([
@@ -808,7 +613,7 @@ export function createPlacesWorld(scene) {
   );
 
   // =========================================================================
-  // 8. DAILY KHAZANA HUNT (1 hidden glowing '?' placed at date-seeded spot)
+  // 6. DAILY KHAZANA HUNT (1 hidden glowing '?' placed at date-seeded spot)
   // =========================================================================
   const khazanaMat = new THREE.MeshStandardMaterial({
     color: 0xffdf2b,
@@ -867,23 +672,12 @@ export function createPlacesWorld(scene) {
 
     yellowAccentMat.emissiveIntensity = THREE.MathUtils.lerp(0.22, 1.35, warmLit);
     waterMat.emissiveIntensity = THREE.MathUtils.lerp(0.2, 1.2, warmLit);
-    warmWinMat.emissiveIntensity = THREE.MathUtils.lerp(0.12, 2.7, warmLit);
     lanternGlobeMat.emissiveIntensity = THREE.MathUtils.lerp(0.18, 3.1, warmLit);
     atmScreenMat.emissiveIntensity = THREE.MathUtils.lerp(0.45, 1.45, warmLit);
     atmSignMat.emissiveIntensity = THREE.MathUtils.lerp(0.32, 1.3, warmLit);
     for (let i = 0; i < glowingBoardMats.length; i++) {
       glowingBoardMats[i].emissiveIntensity = THREE.MathUtils.lerp(0.22, 1.05, warmLit);
     }
-
-    // Rotate Paheli Chowk "?" fountain sculpture smoothly
-    pcQuestionMark.rotation.y = elapsed * 0.65;
-    pcQuestionMark.position.y = 3.6 + Math.sin(elapsed * 2.2) * 0.14;
-
-    // Alternating police beacons on Case Thana roof
-    const redPulse = Math.sin(elapsed * 7.5) > 0 ? 1 : 0.15;
-    const bluePulse = Math.sin(elapsed * 7.5) <= 0 ? 1 : 0.15;
-    redBeaconMat.emissiveIntensity = (0.7 + warmLit * 2.2) * redPulse;
-    blueBeaconMat.emissiveIntensity = (0.7 + warmLit * 2.2) * bluePulse;
 
     // Gentle swing motion in Bazi Park
     for (let i = 0; i < swingPivots.length; i++) {
@@ -904,7 +698,6 @@ export function createPlacesWorld(scene) {
 
   return {
     update,
-    updateTopJasoos: renderTopJasoosBoard,
     setKhazanaState,
     getKhazanaSpot: () => ({ ...activeKhazanaSpot, visible: khazanaGroup.visible }),
     getInteractiveMeshes: () => interactiveMeshes,

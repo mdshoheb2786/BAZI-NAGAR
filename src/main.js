@@ -15,7 +15,7 @@ import {
   evaluateDayNightCycle,
 } from './cityWorld.js';
 import { createCityLife } from './cityLife.js';
-import { createHouseSystem, loadResidentsData, getTodayDateString } from './houseBuilder.js';
+import { createHouseSystem, loadResidentsData, getTodayDateString, computeHouseFocusCamera } from './houseBuilder.js';
 import { createMetroSystem } from './metroSystem.js';
 import { createPlacesWorld } from './placesWorld.js';
 import { createEconomyManager, METRO_TICKET_PRICE } from './economy.js';
@@ -106,7 +106,6 @@ try {
 let waitingStationId = null;
 let metroAlightArmed = false;
 let lastProximityStationId = null;
-let loadedResidentsList = [];
 
 function getFocusCoords() {
   const activeMode = explorerModes.getActiveMode();
@@ -124,25 +123,6 @@ function getFocusCoords() {
 function buildPlaceCardPayload(placeId) {
   const base = PLACES.find((p) => p.id === placeId);
   if (!base) return null;
-  if (placeId === 'paheli-chowk') {
-    return {
-      ...base,
-      boardText: '❓ पहेली: ऐसी कौन सी चीज़ है जो जितना बढ़ती है, उतनी कम होती है?',
-      answerText: '💡 जवाब: उम्र (Age)!',
-    };
-  }
-  if (placeId === 'case-thana') {
-    const topNames = [...loadedResidentsList]
-      .sort((a, b) => ({ burj: 3, bangla: 2, ghar: 1 }[b.tier] || 1) - ({ burj: 3, bangla: 2, ghar: 1 }[a.tier] || 1))
-      .slice(0, 3)
-      .map((r, i) => `#${i + 1} @${r.username}`);
-    const listText = topNames.length > 0 ? topNames.join(' · ') : '#1 @jasoos_bazi · #2 @dimag_detective';
-    return {
-      ...base,
-      boardText: `🔍 टॉप जासूस: ${listText}`,
-      answerText: '',
-    };
-  }
   if (placeId === 'hisaab-bank') {
     return {
       ...base,
@@ -290,16 +270,7 @@ function focusOnHouse(house, { fromSearch = false } = {}) {
     }
   }
 
-  const frontAngle = house.rotY + 0.48;
-  const dist = house.camDist;
-  const targetY = house.tier === 'burj' ? 11.5 : house.tier === 'bangla' ? 6.0 : 3.8;
-  const camPos = {
-    x: house.x + Math.sin(frontAngle) * dist,
-    y: house.camHeight,
-    z: house.z + Math.cos(frontAngle) * dist,
-  };
-  const camTarget = { x: house.x, y: targetY, z: house.z };
-
+  const { position: camPos, target: camTarget } = computeHouseFocusCamera(house);
   startCameraFly(camPos, camTarget, 1.0);
   ui.showHouseCard(house);
 }
@@ -379,12 +350,17 @@ const ui = createUIController({
       const { x, z } = getFocusCoords();
       const { station } = metroSystem.getNearestStation(x, z);
       const camPos = {
-        x: station.x + station.sideSign * 26,
-        y: 20,
-        z: station.z + 24,
+        x: station.x + station.sideSign * 30,
+        y: 22,
+        z: station.z + 28,
       };
-      startCameraFly(camPos, { x: station.x + station.sideSign * 4, y: 6.5, z: station.z }, 1.0);
+      startCameraFly(camPos, { x: station.x + station.sideSign * 4, y: 3.5, z: station.z }, 1.0);
       openStationDock(station);
+      return;
+    }
+    if (destKey === 'atm') {
+      const { x, z } = getFocusCoords();
+      guideToNearestAtm(x, z);
       return;
     }
     if (destKey === 'mera-ghar') {
@@ -503,11 +479,11 @@ const ui = createUIController({
     const { x, z } = getFocusCoords();
     const { station } = metroSystem.getNearestStation(x, z);
     const camPos = {
-      x: station.x + station.sideSign * 26,
-      y: 20,
-      z: station.z + 24,
+      x: station.x + station.sideSign * 30,
+      y: 22,
+      z: station.z + 28,
     };
-    startCameraFly(camPos, { x: station.x + station.sideSign * 4, y: 6.5, z: station.z }, 1.0);
+    startCameraFly(camPos, { x: station.x + station.sideSign * 4, y: 3.5, z: station.z }, 1.0);
     openStationDock(station);
   },
   onBuyMetroTicket(stationId) {
@@ -901,8 +877,6 @@ async function initResidents() {
   try {
     const todayStr = getTodayDateString();
     const residents = await loadResidentsData();
-    loadedResidentsList = residents;
-    placesWorld.updateTopJasoos(residents);
     placesWorld.setKhazanaState({ todayStr, claimed: !economy.canClaimKhazana(todayStr) });
     cityWorld.updateNewResidentsBoard(residents, todayStr);
     const houses = houseSystem.populate(residents, todayStr);

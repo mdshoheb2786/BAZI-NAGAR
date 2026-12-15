@@ -17,14 +17,6 @@ export const BAZI_TOWER_RADIUS = 14.5;
 export const ROUNDABOUT_RADIUS = 19.6;
 
 export const NEIGHBOURHOODS = {
-  paheli: {
-    id: 'paheli',
-    name: 'Paheli Mohalla',
-    accent: 0xfb7185,
-    accentHex: '#FB7185',
-    curbTint: 0xe68a98,
-    center: { x: -107, y: 0, z: -105 },
-  },
   case: {
     id: 'case',
     name: 'Case Colony',
@@ -62,11 +54,6 @@ export const DESTINATIONS = {
     target: { x: 0, y: 3, z: -82 },
     position: { x: 32, y: 24, z: -48 },
   },
-  paheli: {
-    label: 'Paheli Mohalla',
-    target: { x: -107, y: 2, z: -105 },
-    position: { x: -162, y: 54, z: -48 },
-  },
   case: {
     label: 'Case Colony',
     target: { x: 107, y: 2, z: -105 },
@@ -81,16 +68,6 @@ export const DESTINATIONS = {
     label: 'Kahani Chowk',
     target: { x: 107, y: 2, z: 128 },
     position: { x: 162, y: 54, z: 184 },
-  },
-  'paheli-chowk': {
-    label: 'Paheli Chowk',
-    target: { x: -107, y: 3, z: -105 },
-    position: { x: -135, y: 20, z: -76 },
-  },
-  'case-thana': {
-    label: 'Case Thana',
-    target: { x: 107, y: 4, z: -105 },
-    position: { x: 136, y: 22, z: -76 },
   },
   'hisaab-bank': {
     label: 'Hisaab Bank',
@@ -108,14 +85,19 @@ export const DESTINATIONS = {
     position: { x: -33, y: 15, z: -26 },
   },
   'metro-station': {
-    label: 'Bazi Nagar Metro',
+    label: 'Metro Station',
     target: { x: -91, y: 6, z: -105 },
     position: { x: -64, y: 21, z: -82 },
   },
+  atm: {
+    label: 'ATM',
+    target: { x: -51.8, y: 1.5, z: -61.5 },
+    position: { x: -41, y: 7.5, z: -58 },
+  },
   'city-gate': {
     label: 'City Gate',
-    target: { x: 0, y: 5.5, z: 73 },
-    position: { x: 18, y: 15, z: 100 },
+    target: { x: 0, y: 2.5, z: 73 },
+    position: { x: 22, y: 16, z: 108 },
   },
   overview: {
     label: 'Poora Sheher',
@@ -124,26 +106,8 @@ export const DESTINATIONS = {
   },
 };
 
-// Owner-approved signature places replacing generic park gazebos/spots
+// Owner-approved signature places (Hisaab Bank, Bazi Park, Chai Nukkad alongside Bazi Tower, Metro Station, ATM)
 export const PLACES = [
-  {
-    id: 'paheli-chowk',
-    nameHi: 'पहेली चौक',
-    nameEn: 'Paheli Chowk',
-    x: -107,
-    z: -105,
-    neighbourhood: 'paheli',
-    description: 'Chamakdar "?" fountain aur DimagBazi paheli boards.',
-  },
-  {
-    id: 'case-thana',
-    nameHi: 'केस थाना',
-    nameEn: 'Case Thana',
-    x: 107,
-    z: -105,
-    neighbourhood: 'case',
-    description: 'Bazi Nagar Police Station aur Top Jasoos board.',
-  },
   {
     id: 'hisaab-bank',
     nameHi: 'हिसाब बैंक',
@@ -168,24 +132,24 @@ export const PLACES = [
     nameEn: 'Chai Dukaan Nukkad',
     x: -55,
     z: -47,
-    neighbourhood: 'paheli',
+    neighbourhood: 'case',
     description: 'Nukkad ki garma-garam adrak chai, samosa aur baithak.',
   },
 ];
 
-// Dedicated blocks (5 signature places + outer natural green lawns, zero generic gazebos)
+// Dedicated park & place blocks (3 interactive places + lush green neighbourhood parks)
 export const PARK_BLOCKS = [
-  { xMin: -122, xMax: -92, zMin: -122, zMax: -88, neighbourhood: 'paheli', placeId: 'paheli-chowk' },
-  { xMin: 92, xMax: 122, zMin: -122, zMax: -88, neighbourhood: 'case', placeId: 'case-thana' },
+  { xMin: -122, xMax: -92, zMin: -122, zMax: -88, neighbourhood: 'case' },
+  { xMin: 92, xMax: 122, zMin: -122, zMax: -88, neighbourhood: 'case' },
   { xMin: -122, xMax: -92, zMin: 114, zMax: 142, neighbourhood: 'hisaab', placeId: 'hisaab-bank' },
   { xMin: 92, xMax: 122, zMin: 114, zMax: 142, neighbourhood: 'kahani', placeId: 'bazi-park' },
-  { xMin: -80, xMax: -50, zMin: -76, zMax: -40, neighbourhood: 'paheli', placeId: 'chai-nukkad' },
+  { xMin: -80, xMax: -50, zMin: -76, zMax: -40, neighbourhood: 'case', placeId: 'chai-nukkad' },
   { xMin: 50, xMax: 80, zMin: -76, zMax: -40, neighbourhood: 'case' },
   { xMin: -80, xMax: -50, zMin: 72, zMax: 102, neighbourhood: 'hisaab' },
   { xMin: 50, xMax: 80, zMin: 72, zMax: 102, neighbourhood: 'kahani' },
-  { xMin: -164, xMax: -134, zMin: 6, zMax: 24, neighbourhood: 'paheli' },
+  { xMin: -164, xMax: -134, zMin: 6, zMax: 24, neighbourhood: 'case' },
   { xMin: 134, xMax: 164, zMin: 6, zMax: 24, neighbourhood: 'case' },
-  { xMin: -206, xMax: -176, zMin: -164, zMax: -134, neighbourhood: 'paheli' },
+  { xMin: -206, xMax: -176, zMin: -164, zMax: -134, neighbourhood: 'case' },
   { xMin: 176, xMax: 206, zMin: -164, zMax: -134, neighbourhood: 'case' },
   { xMin: -206, xMax: -176, zMin: 194, zMax: 224, neighbourhood: 'hisaab' },
   { xMin: 176, xMax: 206, zMin: 194, zMax: 224, neighbourhood: 'kahani' },
@@ -276,9 +240,9 @@ export function evalMetroLoopAt(rawS) {
 
 export const METRO_STATIONS = [
   {
-    id: 'paheli-chowk',
-    nameHi: 'पहेली चौक',
-    nameEn: 'Paheli Chowk',
+    id: 'chai-nukkad',
+    nameHi: 'चाय नुक्कड़',
+    nameEn: 'Chai Nukkad',
     x: -86,
     z: -105,
     sideSign: -1,
@@ -290,9 +254,9 @@ export const METRO_STATIONS = [
     exitZ: -105,
   },
   {
-    id: 'case-thana',
-    nameHi: 'केस थाना',
-    nameEn: 'Case Thana',
+    id: 'bazi-tower',
+    nameHi: 'बाज़ी टावर',
+    nameEn: 'Bazi Tower',
     x: 86,
     z: -105,
     sideSign: 1,
@@ -333,11 +297,11 @@ export const METRO_STATIONS = [
   },
 ];
 
-// ATM Booths near all 4 Metro stations + Paheli Chowk + Chai Nukkad
+// ATM Booths near all 4 Metro stations + Case Colony Park + Chai Nukkad
 export const ATM_BOOTHS = [
-  { id: 'atm-paheli-station', label: 'Paheli Chowk Metro ATM', x: -94.4, z: -96.2, rotY: Math.PI / 2 },
-  { id: 'atm-paheli-chowk', label: 'Paheli Chowk ATM', x: -116.5, z: -94.2, rotY: 0 },
-  { id: 'atm-case-station', label: 'Case Thana Metro ATM', x: 94.4, z: -96.2, rotY: -Math.PI / 2 },
+  { id: 'atm-chai-station', label: 'Chai Nukkad Metro ATM', x: -94.4, z: -96.2, rotY: Math.PI / 2 },
+  { id: 'atm-case-park', label: 'Case Colony Park ATM', x: -116.5, z: -94.2, rotY: 0 },
+  { id: 'atm-bazi-tower-station', label: 'Bazi Tower Metro ATM', x: 94.4, z: -96.2, rotY: -Math.PI / 2 },
   { id: 'atm-bazi-park', label: 'Bazi Park Metro ATM', x: 94.4, z: 118.5, rotY: -Math.PI / 2 },
   { id: 'atm-hisaab-bank', label: 'Hisaab Bank Metro ATM', x: -94.4, z: 118.5, rotY: Math.PI / 2 },
   { id: 'atm-chai-nukkad', label: 'Chai Nukkad ATM', x: -51.8, z: -61.5, rotY: Math.PI / 2 },
@@ -356,19 +320,19 @@ export const CITY_GATE = {
 
 // Daily Khazana Hunt spots (public plazas/parks/promenades — clear of roads, river, plots & colliders)
 export const KHAZANA_SPOTS = [
-  { id: 'kh-paheli-park', x: 58, z: -50, area: 'Case Colony Park' },
+  { id: 'kh-case-park', x: 58, z: -50, area: 'Case Colony Park' },
   { id: 'kh-hisaab-lawn', x: -72, z: 80, area: 'Hisaab Heights Park' },
   { id: 'kh-kahani-lawn', x: 72, z: 80, area: 'Kahani Chowk Park' },
-  { id: 'kh-west-park', x: -156, z: 15, area: 'Paheli River Park' },
-  { id: 'kh-east-park', x: 156, z: 15, area: 'Case River Park' },
-  { id: 'kh-nw-park', x: -198, z: -156, area: 'Paheli Outer Park' },
-  { id: 'kh-ne-park', x: 198, z: -156, area: 'Case Outer Park' },
+  { id: 'kh-west-park', x: -156, z: 15, area: 'Case Colony River Park' },
+  { id: 'kh-east-park', x: 156, z: 15, area: 'Case Colony East River Park' },
+  { id: 'kh-nw-park', x: -198, z: -156, area: 'Case Colony West Outer Park' },
+  { id: 'kh-ne-park', x: 198, z: -156, area: 'Case Colony Outer Park' },
   { id: 'kh-sw-park', x: -198, z: 216, area: 'Hisaab Outer Park' },
   { id: 'kh-se-park', x: 198, z: 216, area: 'Kahani Outer Park' },
   { id: 'kh-dt-sw', x: -28, z: -56, area: 'Downtown Plaza' },
   { id: 'kh-dt-ne', x: 28, z: -108, area: 'Downtown Plaza' },
-  { id: 'kh-paheli-corner', x: -118, z: -118, area: 'Paheli Chowk' },
-  { id: 'kh-case-corner', x: 118, z: -94, area: 'Case Thana' },
+  { id: 'kh-case-west-corner', x: -118, z: -118, area: 'Chai Nukkad Metro Park' },
+  { id: 'kh-case-east-corner', x: 118, z: -94, area: 'Bazi Tower Metro Park' },
   { id: 'kh-hisaab-corner', x: -98, z: 138, area: 'Hisaab Bank' },
   { id: 'kh-bazi-corner', x: 118, z: 120, area: 'Bazi Park' },
   { id: 'kh-chai-corner', x: -74, z: -46, area: 'Chai Nukkad' },
@@ -391,8 +355,6 @@ export function getDailyKhazanaSpot(dateStr) {
 
 // Solid collision footprints inside places (leaves walking paths & boards accessible)
 export const PLACE_COLLIDERS = [
-  { x: -107, z: -105, hw: 5.4, hd: 5.4 },   // Paheli Chowk "?" Fountain
-  { x: 109.5, z: -108.5, hw: 5.8, hd: 4.5 }, // Case Thana Station Building
   { x: -109.5, z: 131.5, hw: 5.6, hd: 4.2 }, // Hisaab Bank Calculator Building
   { x: 109.5, z: 131.5, hw: 4.5, hd: 3.4 },  // Bazi Park Pond
   { x: -55.2, z: -46.8, hw: 3.1, hd: 2.2 },  // Chai Dukaan Stall
@@ -405,17 +367,17 @@ export const DOWNTOWN_BUILDINGS = [];
 
 export function getNeighbourhoodId(x, z) {
   if (z < RIVER_Z_CENTER) {
-    return x < 0 ? 'paheli' : 'case';
+    return 'case';
   }
   return x < 0 ? 'hisaab' : 'kahani';
 }
 
 function generateAllPlots() {
   const rawByQuadrant = {
-    paheli: [],
-    case: [],
-    hisaab: [],
-    kahani: [],
+    nw: [],
+    ne: [],
+    sw: [],
+    se: [],
   };
 
   const isReserved = (cx, cz) => {
@@ -431,8 +393,9 @@ function generateAllPlots() {
   const addPlot = (x, z, rotY) => {
     if (isReserved(x, z)) return;
     const nh = getNeighbourhoodId(x, z);
+    const quad = z < RIVER_Z_CENTER ? (x < 0 ? 'nw' : 'ne') : (x < 0 ? 'sw' : 'se');
     const distFromCenter = Math.hypot(x, z);
-    rawByQuadrant[nh].push({ x, z, rotY, neighbourhood: nh, distFromCenter });
+    rawByQuadrant[quad].push({ x, z, rotY, neighbourhood: nh, distFromCenter });
   };
 
   const xPairs = [
@@ -489,7 +452,7 @@ function generateAllPlots() {
   }
 
   const ordered = [];
-  const orderKeys = ['paheli', 'case', 'hisaab', 'kahani'];
+  const orderKeys = ['nw', 'ne', 'sw', 'se'];
   const maxLen = Math.max(...orderKeys.map((k) => rawByQuadrant[k].length));
   for (let i = 0; i < maxLen; i++) {
     for (const k of orderKeys) {

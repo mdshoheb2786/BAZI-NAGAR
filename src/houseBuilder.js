@@ -14,6 +14,33 @@ export const TIER_LABELS = {
   burj: 'Burj Khalifa',
 };
 
+export const HOUSE_FOCUS_CAMERA_SPECS = {
+  ghar: { dist: 40, height: 18.5, forward: 8.8, targetY: 0.6, angleOffset: 0.36 },
+  bangla: { dist: 53, height: 24.0, forward: 11.2, targetY: 0.6, angleOffset: 0.36 },
+  burj: { dist: 88, height: 37.0, forward: 16.5, targetY: 0.8, angleOffset: 0.36 },
+};
+
+export function computeHouseFocusCamera(house) {
+  const spec = HOUSE_FOCUS_CAMERA_SPECS[house?.tier] || HOUSE_FOCUS_CAMERA_SPECS.ghar;
+  const frontAngle = (house?.rotY || 0) + spec.angleOffset;
+  const sinA = Math.sin(frontAngle);
+  const cosA = Math.cos(frontAngle);
+  const hx = house?.x || 0;
+  const hz = house?.z || 0;
+  return {
+    position: {
+      x: hx + sinA * spec.dist,
+      y: spec.height,
+      z: hz + cosA * spec.dist,
+    },
+    target: {
+      x: hx + sinA * spec.forward,
+      y: spec.targetY,
+      z: hz + cosA * spec.forward,
+    },
+  };
+}
+
 export const HOUSE_COLORS = [
   { id: 'default', label: 'Asli', hex: '' },
   { id: 'sunny', label: 'Sunehra', hex: '#FDE047' },
@@ -451,7 +478,7 @@ export function createHouseSystem(scene, glassTextures, options = {}) {
       g.add(bloom);
     }
 
-    return { group: g, wallMat, labelY: 9.4, pinBaseY: 11.5, bubbleBaseY: 14.6, camDist: 23, camHeight: 12 };
+    return { group: g, wallMat, labelY: 9.4, pinBaseY: 10.2, bubbleBaseY: 3.3, camDist: 40, camHeight: 18.5 };
   }
 
   // Tier 2: BANGLA (Grand 2-story bungalow: pillared portico, balcony, curtains, nameplate, golden accents, driveway, lush garden)
@@ -571,7 +598,7 @@ export function createHouseSystem(scene, glassTextures, options = {}) {
       g.add(fl);
     }
 
-    return { group: g, wallMat, warmWallMat, labelY: 13.8, pinBaseY: 16.0, bubbleBaseY: 19.2, camDist: 28, camHeight: 15 };
+    return { group: g, wallMat, warmWallMat, labelY: 13.8, pinBaseY: 14.8, bubbleBaseY: 3.6, camDist: 53, camHeight: 24.0 };
   }
 
   // Tier 3: BURJ KHALIFA (~24m height: roughly half of 47m, still tallest tier above Bangla & well below Bazi Tower)
@@ -698,7 +725,7 @@ export function createHouseSystem(scene, glassTextures, options = {}) {
     beacon.position.y = 23.82;
     g.add(beacon);
 
-    return { group: g, wallMat, burjTrimMat, labelY: 25.4, pinBaseY: 27.6, bubbleBaseY: 31.0, camDist: 29, camHeight: 17 };
+    return { group: g, wallMat, burjTrimMat, labelY: 25.4, pinBaseY: 26.2, bubbleBaseY: 4.35, camDist: 88, camHeight: 37.0 };
   }
 
   // Highlight Beacon + Big Pink Bouncing Pin + "👋 Main yahan hun" Bubble
@@ -811,13 +838,99 @@ export function createHouseSystem(scene, glassTextures, options = {}) {
   });
   const hereBubbleSprite = new THREE.Sprite(hereBubbleMat);
   hereBubbleSprite.userData.isHereBubble = true;
-  hereBubbleSprite.scale.set(7.2, 2.15, 1);
+  hereBubbleSprite.scale.set(6.8, 2.0, 1);
   beaconGroup.add(hereBubbleSprite);
 
+  // Standing resident character waving in front of selected house
+  const residentAvatarGroup = new THREE.Group();
+  residentAvatarGroup.userData.isStandingResident = true;
+  beaconGroup.add(residentAvatarGroup);
+
+  const avatarShadow = new THREE.Mesh(
+    new THREE.CircleGeometry(0.58, 14),
+    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28, depthWrite: false })
+  );
+  avatarShadow.rotation.x = -Math.PI / 2;
+  avatarShadow.position.y = 0.04;
+  residentAvatarGroup.add(avatarShadow);
+
+  const avatarStandRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.62, 0.86, 18),
+    new THREE.MeshBasicMaterial({ color: 0xffd400, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false })
+  );
+  avatarStandRing.rotation.x = -Math.PI / 2;
+  avatarStandRing.position.y = 0.06;
+  residentAvatarGroup.add(avatarStandRing);
+
+  const residentBody = new THREE.Group();
+  residentAvatarGroup.add(residentBody);
+
+  const avatarShirtMat = new THREE.MeshLambertMaterial({ color: 0xffd400 });
+  const avatarSkinMat = new THREE.MeshLambertMaterial({ color: 0xe6b89c });
+  const avatarPantsMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+  const avatarShoeMat = new THREE.MeshLambertMaterial({ color: 0x0f172a });
+  const avatarHairMat = new THREE.MeshLambertMaterial({ color: 0x18181b });
+
+  const avHead = new THREE.Mesh(new THREE.SphereGeometry(0.27, 10, 8), avatarSkinMat);
+  avHead.position.y = 1.72;
+  avHead.castShadow = true;
+  residentBody.add(avHead);
+
+  const avCap = new THREE.Mesh(new THREE.SphereGeometry(0.285, 10, 7, 0, Math.PI * 2, 0, Math.PI * 0.55), avatarHairMat);
+  avCap.position.y = 1.76;
+  residentBody.add(avCap);
+
+  const avVisor = new THREE.Mesh(geos.unitBox, avatarShirtMat);
+  avVisor.scale.set(0.32, 0.05, 0.22);
+  avVisor.position.set(0, 1.84, 0.24);
+  residentBody.add(avVisor);
+
+  const avShades = new THREE.Mesh(geos.unitBox, avatarShoeMat);
+  avShades.scale.set(0.38, 0.1, 0.1);
+  avShades.position.set(0, 1.73, 0.23);
+  residentBody.add(avShades);
+
+  const avTorso = new THREE.Mesh(geos.unitBox, avatarShirtMat);
+  avTorso.scale.set(0.54, 0.66, 0.3);
+  avTorso.position.y = 1.12;
+  avTorso.castShadow = true;
+  residentBody.add(avTorso);
+
+  const avLeftArm = new THREE.Mesh(geos.unitBox, avatarShirtMat);
+  avLeftArm.scale.set(0.17, 0.52, 0.19);
+  avLeftArm.position.set(-0.37, 1.12, 0);
+  avLeftArm.rotation.z = -0.14;
+  residentBody.add(avLeftArm);
+
+  const waveArmPivot = new THREE.Group();
+  waveArmPivot.position.set(0.36, 1.38, 0);
+  const avRightSleeve = new THREE.Mesh(geos.unitBox, avatarShirtMat);
+  avRightSleeve.scale.set(0.18, 0.28, 0.2);
+  avRightSleeve.position.y = -0.14;
+  waveArmPivot.add(avRightSleeve);
+  const avRightHand = new THREE.Mesh(geos.unitBox, avatarSkinMat);
+  avRightHand.scale.set(0.16, 0.32, 0.18);
+  avRightHand.position.y = -0.42;
+  waveArmPivot.add(avRightHand);
+  waveArmPivot.rotation.z = 2.45;
+  residentBody.add(waveArmPivot);
+
+  for (const sx of [-0.14, 0.14]) {
+    const leg = new THREE.Mesh(geos.unitBox, avatarPantsMat);
+    leg.scale.set(0.21, 0.66, 0.23);
+    leg.position.set(sx, 0.44, 0);
+    leg.castShadow = true;
+    residentBody.add(leg);
+    const shoe = new THREE.Mesh(geos.unitBox, avatarShoeMat);
+    shoe.scale.set(0.22, 0.14, 0.32);
+    shoe.position.set(sx, 0.07, 0.04);
+    residentBody.add(shoe);
+  }
+
   const activeBeacon = {
-    pinBaseY: 11.5,
-    bubbleBaseY: 14.6,
-    bounceAmp: 0.95,
+    pinBaseY: 10.2,
+    bubbleBaseY: 3.3,
+    bounceAmp: 0.55,
   };
 
   let builtHouses = [];
@@ -1079,18 +1192,29 @@ export function createHouseSystem(scene, glassTextures, options = {}) {
       return;
     }
     beaconGroup.position.set(house.x, 0, house.z);
+    beaconGroup.rotation.y = house.rotY || 0;
     beaconBeam.scale.y = house.tier === 'burj' ? 1.35 : 1.0;
     beaconBeam.position.y = 13 * beaconBeam.scale.y;
 
     const pinScale = house.tier === 'burj' ? 1.25 : house.tier === 'bangla' ? 1.12 : 1.0;
     pinGroup.scale.setScalar(pinScale);
-    activeBeacon.pinBaseY = house.pinBaseY ?? (house.tier === 'burj' ? 27.6 : house.tier === 'bangla' ? 16.0 : 11.5);
-    activeBeacon.bubbleBaseY = house.bubbleBaseY ?? (activeBeacon.pinBaseY + 3.2 * pinScale);
-    activeBeacon.bounceAmp = house.tier === 'burj' ? 1.1 : 0.9;
-
+    activeBeacon.pinBaseY = house.pinBaseY ?? (house.tier === 'burj' ? 26.2 : house.tier === 'bangla' ? 14.8 : 10.2);
+    activeBeacon.bounceAmp = 0.55;
     pinGroup.position.set(0, activeBeacon.pinBaseY, 0);
-    hereBubbleSprite.scale.set(house.tier === 'burj' ? 8.6 : 7.4, house.tier === 'burj' ? 2.55 : 2.2, 1);
-    hereBubbleSprite.position.set(0, activeBeacon.bubbleBaseY, 0);
+
+    const avatarSpec =
+      house.tier === 'burj'
+        ? { x: 1.5, z: 6.3, scale: 1.4, bubbleY: 4.35, bubbleW: 9.2, bubbleH: 2.7 }
+        : house.tier === 'bangla'
+          ? { x: -0.85, z: 6.4, scale: 1.15, bubbleY: 3.6, bubbleW: 7.5, bubbleH: 2.2 }
+          : { x: 0, z: 6.35, scale: 1.05, bubbleY: 3.3, bubbleW: 6.8, bubbleH: 2.0 };
+
+    residentAvatarGroup.position.set(avatarSpec.x, 0, avatarSpec.z);
+    residentAvatarGroup.scale.setScalar(avatarSpec.scale);
+    activeBeacon.bubbleBaseY = house.bubbleBaseY ?? avatarSpec.bubbleY;
+
+    hereBubbleSprite.scale.set(avatarSpec.bubbleW, avatarSpec.bubbleH, 1);
+    hereBubbleSprite.position.set(avatarSpec.x, activeBeacon.bubbleBaseY, avatarSpec.z);
 
     beaconGroup.visible = true;
   }
@@ -1123,7 +1247,7 @@ export function createHouseSystem(scene, glassTextures, options = {}) {
       burjFountains[i].scale.y = 1.7 + Math.sin(elapsed * 4.4 + i) * 0.42;
     }
 
-    // Highlight beacon pulse + bouncing pink pin + "Main yahan hun" bubble
+    // Highlight beacon pulse + bouncing pink pin + waving resident + "Main yahan hun" bubble
     if (beaconGroup.visible) {
       const s = 1 + Math.sin(elapsed * 4.5) * 0.06;
       beaconRing.scale.set(s, s, 1);
@@ -1133,7 +1257,10 @@ export function createHouseSystem(scene, glassTextures, options = {}) {
       const bounce = Math.abs(Math.sin(elapsed * 4.2)) * activeBeacon.bounceAmp;
       pinGroup.position.y = activeBeacon.pinBaseY + bounce;
       pinGroup.rotation.y = elapsed * 1.35;
-      hereBubbleSprite.position.y = activeBeacon.bubbleBaseY + bounce * 0.65;
+
+      residentBody.position.y = Math.abs(Math.sin(elapsed * 3.2)) * 0.06;
+      waveArmPivot.rotation.z = 2.45 + Math.sin(elapsed * 7.2) * 0.38;
+      hereBubbleSprite.position.y = activeBeacon.bubbleBaseY + Math.sin(elapsed * 3.8) * 0.14;
     }
 
     // Glowing NAYA markers for today's new houses

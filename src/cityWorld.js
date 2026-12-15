@@ -521,7 +521,6 @@ export function buildCityWorld(scene) {
       );
   };
   const nhCurbMaterials = {
-    paheli: new THREE.MeshLambertMaterial({ color: NEIGHBOURHOODS.paheli.curbTint }),
     case: new THREE.MeshLambertMaterial({ color: NEIGHBOURHOODS.case.curbTint }),
     hisaab: new THREE.MeshLambertMaterial({ color: NEIGHBOURHOODS.hisaab.curbTint }),
     kahani: new THREE.MeshLambertMaterial({ color: NEIGHBOURHOODS.kahani.curbTint }),

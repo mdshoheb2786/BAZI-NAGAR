@@ -202,34 +202,11 @@
     </div>
   </div>
 
-  <!-- Kahan Jaayein Menu -->
-  <div id="kahan-menu" class="popover-menu hidden" role="menu" aria-label="Kahan Jaayein">
+  <!-- Kahan jayen Menu -->
+  <div id="kahan-menu" class="popover-menu hidden" role="menu" aria-label="Kahan jayen">
+    <div class="menu-section-label">📍 6 Khas Jagah</div>
     <button type="button" class="menu-item" data-dest="bazi-tower" role="menuitem">
-      <span class="dest-dot" style="background:#FFD400"></span>Bazi Tower
-    </button>
-    <button type="button" class="menu-item" data-dest="downtown" role="menuitem">
-      <span class="dest-dot" style="background:#3B82F6"></span>Downtown
-    </button>
-    <button type="button" class="menu-item" data-dest="paheli" role="menuitem">
-      <span class="dest-dot" style="background:#FB7185"></span>Paheli Mohalla
-    </button>
-    <button type="button" class="menu-item" data-dest="case" role="menuitem">
-      <span class="dest-dot" style="background:#14B8A6"></span>Case Colony
-    </button>
-    <button type="button" class="menu-item" data-dest="hisaab" role="menuitem">
-      <span class="dest-dot" style="background:#10B981"></span>Hisaab Heights
-    </button>
-    <button type="button" class="menu-item" data-dest="kahani" role="menuitem">
-      <span class="dest-dot" style="background:#F59E0B"></span>Kahani Chowk
-    </button>
-    <button type="button" class="menu-item" data-dest="metro-station" role="menuitem">
-      <span class="dest-dot" style="background:#FFD400"></span>🚇 Metro Station
-    </button>
-    <button type="button" class="menu-item" data-dest="paheli-chowk" role="menuitem">
-      <span class="dest-dot" style="background:#FB7185"></span>❓ Paheli Chowk
-    </button>
-    <button type="button" class="menu-item" data-dest="case-thana" role="menuitem">
-      <span class="dest-dot" style="background:#3B82F6"></span>🚓 Case Thana
+      <span class="dest-dot" style="background:#FFD400"></span>🏛️ Bazi Tower
     </button>
     <button type="button" class="menu-item" data-dest="hisaab-bank" role="menuitem">
       <span class="dest-dot" style="background:#10B981"></span>🧮 Hisaab Bank
@@ -240,29 +217,40 @@
     <button type="button" class="menu-item" data-dest="chai-nukkad" role="menuitem">
       <span class="dest-dot" style="background:#EA580C"></span>☕ Chai Nukkad
     </button>
+    <button type="button" class="menu-item" data-dest="metro-station" role="menuitem">
+      <span class="dest-dot" style="background:#FFD400"></span>🚇 Metro Station
+    </button>
+    <button type="button" class="menu-item" data-dest="atm" role="menuitem">
+      <span class="dest-dot" style="background:#22C55E"></span>🏧 ATM
+    </button>
+    <div class="menu-section-label">🏘️ Mohalle aur City</div>
+    <button type="button" class="menu-item" data-dest="case" role="menuitem">
+      <span class="dest-dot" style="background:#14B8A6"></span>Case Colony
+    </button>
+    <button type="button" class="menu-item" data-dest="hisaab" role="menuitem">
+      <span class="dest-dot" style="background:#10B981"></span>Hisaab Heights
+    </button>
+    <button type="button" class="menu-item" data-dest="kahani" role="menuitem">
+      <span class="dest-dot" style="background:#F59E0B"></span>Kahani Chowk
+    </button>
+    <button type="button" class="menu-item" data-dest="downtown" role="menuitem">
+      <span class="dest-dot" style="background:#3B82F6"></span>Downtown
+    </button>
     <button type="button" class="menu-item" data-dest="city-gate" role="menuitem">
       <span class="dest-dot" style="background:#FFD400"></span>🏛️ City Gate
     </button>
     <button type="button" class="menu-item menu-item-highlight" data-dest="mera-ghar" role="menuitem">
-      <span class="dest-dot" style="background:#0B0B0F"></span>Mera Ghar
+      <span class="dest-dot" style="background:#0B0B0F"></span>🏠 Mera Ghar
     </button>
   </div>
 
   <!-- House Found Card / Not Found Message -->
-  <div id="house-card" class="floating-card hidden" role="dialog" aria-label="House Details">
-    <button id="house-card-close" class="card-close" type="button" aria-label="Close">×</button>
-    <div class="house-card-header">
-      <span id="hc-house-no" class="hc-badge">House #1</span>
-      <span id="hc-tier" class="hc-tier">Ghar</span>
-      <span id="hc-naya" class="hc-naya hidden">NAYA</span>
+  <div id="house-card" class="floating-card house-card hidden" role="dialog" aria-label="House Details">
+    <div class="hc-corner-controls">
+      <button id="hc-color-toggle" class="hc-icon-btn" type="button" aria-label="Apna ghar sajao" aria-expanded="false" aria-controls="hc-color-section" title="Apna ghar sajao">🎨</button>
+      <button id="house-card-close" class="card-close hc-close-btn" type="button" aria-label="Close">×</button>
     </div>
-    <div id="hc-username" class="hc-username">@username</div>
-    <div id="hc-neighbourhood" class="hc-neighbourhood">Paheli Mohalla</div>
-    <div id="hc-nudge" class="hc-nudge">
-      <p id="hc-nudge-text" class="hc-nudge-text"></p>
-      <a id="hc-nudge-ig" class="ig-btn hc-nudge-ig hidden" href="https://www.instagram.com/dimagbazi_" target="_blank" rel="noopener noreferrer">Follow @dimagbazi_</a>
-    </div>
-    <div id="hc-color-section" class="hc-color-section">
+    <div id="hc-color-section" class="hc-color-section hidden">
       <span class="hc-color-label">🎨 Apna ghar sajao:</span>
       <div id="hc-color-swatches" class="hc-color-swatches" role="group" aria-label="Ghar ka rang chuno">
         <button type="button" class="house-color-dot house-color-dot-default active" data-color="" title="Asli rang" aria-label="Asli ghar rang">↺</button>
@@ -275,9 +263,30 @@
         <button type="button" class="house-color-dot" data-color="#2DD4BF" style="background:#2DD4BF" title="Firozi" aria-label="Firozi ghar rang"></button>
       </div>
     </div>
+    <div class="house-card-header">
+      <span class="hc-meta-line">
+        <span id="hc-house-no" class="hc-house-no">House No. 1</span>
+        <span class="hc-meta-dot" aria-hidden="true">•</span>
+        <span id="hc-tier" class="hc-tier">Ghar</span>
+      </span>
+      <span id="hc-naya" class="hc-naya hidden">NAYA</span>
+    </div>
+    <div id="hc-username" class="hc-username">@username</div>
+    <div id="hc-neighbourhood" class="hc-neighbourhood">Case Colony</div>
+    <div id="hc-nudge" class="hc-nudge">
+      <p id="hc-nudge-text" class="hc-nudge-text"></p>
+      <a id="hc-nudge-ig" class="hc-nudge-ig hidden" href="https://www.instagram.com/dimagbazi_" target="_blank" rel="noopener noreferrer">Follow</a>
+    </div>
     <div class="hc-actions">
-      <a id="hc-ig-btn" class="hc-action-btn hc-ig-btn" href="https://www.instagram.com/dimagbazi_" target="_blank" rel="noopener noreferrer">Instagram</a>
-      <button id="story-btn" class="story-btn hc-action-btn" type="button">📸 Story par dalo</button>
+      <a id="hc-ig-btn" class="hc-action-btn hc-ig-btn hc-btn-full" href="https://www.instagram.com/dimagbazi_" target="_blank" rel="noopener noreferrer">
+        <svg viewBox="0 0 24 24" class="hc-ig-ico" aria-hidden="true">
+          <rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="2.1" />
+          <circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2.1" />
+          <circle cx="17.3" cy="6.7" r="1.2" fill="currentColor" />
+        </svg>
+        <span>Instagram</span>
+      </a>
+      <button id="story-btn" class="story-btn hc-action-btn hc-btn-full" type="button">📸 Story par dalo</button>
       <button id="hc-drive-btn" class="hc-action-btn hc-drive-btn" type="button">🚗 Yahan drive karo</button>
       <button id="hc-walk-btn" class="hc-action-btn hc-walk-btn" type="button">🚶 Paidal ghoomo</button>
     </div>
@@ -289,7 +298,7 @@
     <a class="ig-btn" href="https://www.instagram.com/dimagbazi_" target="_blank" rel="noopener noreferrer">@dimagbazi_</a>
   </div>
 
-  <!-- Bottom Dock: Live Search Suggestions + Big Inviting Search Box + Slim 6-Button Pill Row -->
+  <!-- Bottom Dock: Live Search Suggestions + Big Inviting Search Box + Scrollable Hindi Pill Row -->
   <div class="bottom-dock">
     <div id="search-suggestions" class="search-suggestions hidden" role="listbox" aria-label="Search suggestions"></div>
     <form id="search-form" class="search-wrap" autocomplete="off">
@@ -332,23 +341,23 @@
         <span>Mausam</span>
       </button>
       <button type="button" id="btn-kahan" class="action-btn">
-        <svg viewBox="0 0 24 24" class="btn-ico" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><polygon points="15.5,8.5 13.2,13.2 8.5,15.5 10.8,10.8" fill="currentColor"/></svg>
-        <span>Kahan Jaayein</span>
+        <span class="btn-emoji" aria-hidden="true">🧭</span>
+        <span>Kahan jayen</span>
       </button>
       <button type="button" id="btn-ghoomo" class="action-btn">
-        <svg viewBox="0 0 24 24" class="btn-ico" aria-hidden="true"><circle cx="12" cy="5" r="2.2" fill="currentColor"/><path d="M9.5 21l1.8-6.2 2.5 2.4V21M10.5 9.2l-2.8 4.2M13 9.2l3 3.2M11.6 8.5v6.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span class="btn-emoji" aria-hidden="true">🎮</span>
         <span>Ghoomo</span>
       </button>
+      <button type="button" id="btn-heli" class="action-btn">
+        <span class="btn-emoji" aria-hidden="true">🚁</span>
+        <span>Heli</span>
+      </button>
       <button type="button" id="btn-gaadi" class="action-btn">
-        <svg viewBox="0 0 24 24" class="btn-ico" aria-hidden="true"><path d="M5 11l1.8-4.5h10.4L19 11M4 11h16v5.5a1 1 0 0 1-1 1h-1v-2H6v2H5a1 1 0 0 1-1-1V11z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="7.5" cy="14" r="1.2" fill="currentColor"/><circle cx="16.5" cy="14" r="1.2" fill="currentColor"/></svg>
+        <span class="btn-emoji" aria-hidden="true">🚗</span>
         <span>Gaadi</span>
       </button>
-      <button type="button" id="btn-heli" class="action-btn">
-        <svg viewBox="0 0 24 24" class="btn-ico" aria-hidden="true"><path d="M4 6h16M12 6v4M5 13c0-2 2-3 6-3h4c2.5 0 4 1.3 4 3v2H5v-2zM3 13l2 1M7 18h11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span>Helicopter</span>
-      </button>
       <button type="button" id="btn-metro" class="action-btn">
-        <svg viewBox="0 0 24 24" class="btn-ico" aria-hidden="true"><rect x="5" y="3" width="14" height="15" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 12h14M8.5 15.5h.01M15.5 15.5h.01M8 18l-2 3M16 18l2 3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <span class="btn-emoji" aria-hidden="true">🚇</span>
         <span>Metro</span>
       </button>
     </nav>
@@ -396,7 +405,7 @@
       <span class="hc-tier">🚇 Bazi Nagar Metro</span>
       <span id="ms-ticket-badge" class="hc-badge">🎟️ 20 🪙</span>
     </div>
-    <div id="ms-station-name" class="hc-username">पहेली चौक · Paheli Chowk</div>
+    <div id="ms-station-name" class="hc-username">चाय नुक्कड़ · Chai Nukkad</div>
     <div id="ms-train-status" class="hc-neighbourhood">Train aa rahi hai...</div>
     <div id="ms-atm-nudge" class="hc-nudge hidden">
       <p id="ms-atm-nudge-text" class="hc-nudge-text">Pehle ATM se paise nikalo!</p>
@@ -408,13 +417,13 @@
     </div>
   </div>
 
-  <!-- Place Info Card (Paheli Chowk, Case Thana, Hisaab Bank, Bazi Park, Chai Nukkad) -->
+  <!-- Place Info Card (Hisaab Bank, Bazi Park, Chai Nukkad) -->
   <div id="place-card" class="floating-card place-card hidden" role="dialog" aria-label="Bazi Nagar Place">
     <button id="place-card-close" class="card-close" type="button" aria-label="Close">×</button>
     <div class="house-card-header">
       <span id="pc-badge" class="hc-tier">Place</span>
     </div>
-    <div id="pc-title" class="hc-username">पहेली चौक</div>
+    <div id="pc-title" class="hc-username">हिसाब बैंक</div>
     <div id="pc-desc" class="hc-neighbourhood"></div>
     <div id="pc-board-box" class="hc-nudge">
       <p id="pc-board-text" class="hc-nudge-text"></p>

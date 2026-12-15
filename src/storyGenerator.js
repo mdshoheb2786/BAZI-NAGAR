@@ -141,7 +141,7 @@ export async function generateStoryCardDataUrl(house, capture3DSnapshot) {
       sx = (sw - sWidth) / 2;
     } else {
       sHeight = sw / targetRatio;
-      sy = (sh - sHeight) / 2;
+      sy = Math.max(0, Math.min(sh - sHeight, Math.round((sh - sHeight) * 0.16)));
     }
     ctx.drawImage(snapCanvas, sx, sy, sWidth, sHeight, frameX, frameY, frameW, frameH);
   } else {
@@ -188,7 +188,7 @@ export async function generateStoryCardDataUrl(house, capture3DSnapshot) {
 
   ctx.fillStyle = '#FFFFFF';
   ctx.font = '800 34px "Nunito", ui-rounded, "Segoe UI", system-ui, sans-serif';
-  ctx.fillText(`House #${house.plot}  •  ${house.tierLabel}`, W / 2, 1546);
+  ctx.fillText(`House No. ${house.plot}  •  ${house.tierLabel}`, W / 2, 1546);
   ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
   ctx.font = '700 30px "Nunito", ui-rounded, "Segoe UI", system-ui, sans-serif';
   ctx.fillText(house.neighbourhoodName, W / 2, 1598);

@@ -331,7 +331,7 @@ export function createCityLife(scene, options = {}) {
       { x: 242, z: rz + side },
     ]);
   }
-  // Park & Place stroll loops (people walking around Paheli Chowk, Case Thana, Hisaab Bank, Bazi Park & Chai Nukkad)
+  // Park & Place stroll loops (people walking around Hisaab Bank, Bazi Park, Chai Nukkad & neighbourhood parks)
   for (const pk of PARK_BLOCKS) {
     const cx = (pk.xMin + pk.xMax) / 2;
     const cz = (pk.zMin + pk.zMax) / 2;

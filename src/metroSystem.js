@@ -200,7 +200,7 @@ function createCoachAdsTexture(variant = 0) {
 
     ctx.fillStyle = '#a7f3d0';
     ctx.font = '800 20px "Nunito", system-ui, sans-serif';
-    ctx.fillText('Bazi Tower · Paheli Chowk · Case Thana', w / 2, 148);
+    ctx.fillText('Bazi Tower · Bazi Park · Chai Nukkad', w / 2, 148);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -780,7 +780,7 @@ export function createMetroSystem(scene, options = {}) {
   const STATION_DWELL_SEC = 5.4;
   const DOOR_TRANSITION_SEC = 1.05;
 
-  // Start train approaching Paheli Chowk station so players see it quickly on load!
+  // Start train approaching Chai Nukkad station so players see it quickly on load!
   let trainS = (METRO_STATIONS[0].s - 34 + METRO_LOOP_LENGTH) % METRO_LOOP_LENGTH;
   let trainSpeed = CRUISE_SPEED;
   let phase = 'cruising'; // 'cruising' | 'stopped' | 'closing'

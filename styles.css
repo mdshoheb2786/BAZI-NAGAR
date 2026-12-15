@@ -643,7 +643,7 @@ body.night .search-icon {
   transform: translateY(1.5px);
 }
 
-/* Slim 6-Button Pill Row (like reference #bar) */
+/* Slim Scrollable Hindi Pill Row */
 .action-row {
   width: 100%;
   display: flex;
@@ -652,6 +652,9 @@ body.night .search-icon {
   gap: 7px;
   padding: 2px 4px 5px;
   overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x proximity;
+  touch-action: pan-x;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
 }
@@ -665,8 +668,9 @@ body.night .search-icon {
   border: 1.5px solid var(--border-soft);
   cursor: pointer;
   flex: 0 0 auto;
-  min-height: 42px;
-  padding: 8px 14px;
+  scroll-snap-align: start;
+  min-height: 40px;
+  padding: 7px 13px;
   border-radius: var(--radius-pill);
   background: var(--surface);
   backdrop-filter: blur(12px);
@@ -683,6 +687,12 @@ body.night .search-icon {
   gap: 6px;
   box-shadow: var(--shadow-btn);
   transition: transform 0.1s ease, background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.btn-emoji {
+  font-size: 15.5px;
+  line-height: 1;
+  flex-shrink: 0;
 }
 
 .btn-ico {
@@ -795,10 +805,10 @@ body.night .btn-ico {
 .popover-menu {
   position: fixed;
   left: 50%;
-  bottom: calc(132px + env(safe-area-inset-bottom));
+  bottom: calc(126px + env(safe-area-inset-bottom));
   transform: translateX(-50%);
-  width: min(352px, calc(100% - 20px));
-  max-height: min(340px, 52vh);
+  width: min(360px, calc(100% - 20px));
+  max-height: min(370px, 54vh);
   overflow-y: auto;
   z-index: 25;
   padding: 10px;
@@ -806,12 +816,28 @@ body.night .btn-ico {
   background: var(--surface);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  border: 2px solid rgba(255, 212, 0, 0.5);
+  border: 2px solid rgba(255, 212, 0, 0.55);
   box-shadow: 0 18px 44px rgba(10, 18, 36, 0.28);
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 7px;
   animation: cardIn 0.22s ease-out;
+}
+
+.menu-section-label {
+  grid-column: span 2;
+  font-size: 11.5px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  padding: 2px 4px 0;
+}
+
+.menu-section-label:not(:first-child) {
+  margin-top: 3px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-soft);
 }
 
 .menu-item {
@@ -1115,6 +1141,275 @@ body.night .hc-drive-btn {
   color: var(--ink);
   border: 1.5px solid var(--border-soft);
   box-shadow: 0 2px 0 rgba(15, 23, 42, 0.1);
+}
+
+/* Iteration 12b: Compact, clean Peela/Kala House Card (leaves house clearly visible above) */
+.floating-card.house-card {
+  bottom: calc(122px + env(safe-area-inset-bottom));
+  width: min(348px, calc(100% - 24px));
+  padding: 12px 14px 12px;
+  border-radius: 20px;
+  background: rgba(11, 13, 21, 0.94);
+  color: #f8fafc;
+  border: 2px solid #ffd400;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 212, 0, 0.18);
+}
+
+.hc-corner-controls {
+  position: absolute;
+  top: 9px;
+  right: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hc-icon-btn,
+.house-card .hc-close-btn {
+  position: static;
+  appearance: none;
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  cursor: pointer;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  color: #f8fafc;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.1s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.hc-icon-btn {
+  font-size: 14px;
+  line-height: 1;
+}
+
+.hc-icon-btn.has-custom {
+  border-width: 2px;
+}
+
+.hc-icon-btn.active {
+  background: #ffd400;
+  color: #0a0b10;
+  border-color: #ffd400;
+}
+
+.house-card .hc-close-btn {
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.hc-icon-btn:active,
+.house-card .hc-close-btn:active {
+  transform: scale(0.92);
+}
+
+.house-card .hc-color-section {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 4;
+  margin-bottom: 0;
+  padding: 8px 10px;
+  gap: 6px;
+  border-radius: 16px;
+  background: rgba(11, 13, 21, 0.96);
+  border: 2px solid #ffd400;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.48);
+}
+
+.house-card .hc-color-label {
+  font-size: 11.5px;
+  color: #ffd400;
+}
+
+.house-card .house-color-dot {
+  width: 26px;
+  height: 26px;
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+.house-card .house-color-dot.active {
+  border-color: #ffffff;
+}
+
+.house-card .house-card-header {
+  padding-right: 68px;
+  margin-bottom: 1px;
+  gap: 6px;
+}
+
+.hc-meta-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: rgba(248, 250, 252, 0.78);
+}
+
+.house-card .hc-house-no {
+  color: rgba(248, 250, 252, 0.8);
+}
+
+.hc-meta-dot {
+  color: #ffd400;
+}
+
+.house-card .hc-tier {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #ffd400;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.house-card .hc-username {
+  font-size: 19px;
+  font-weight: 900;
+  color: #ffffff;
+  line-height: 1.15;
+  padding-right: 64px;
+}
+
+.house-card .hc-neighbourhood {
+  font-size: 12px;
+  font-weight: 700;
+  color: rgba(226, 232, 240, 0.7);
+  margin-top: 1px;
+  margin-bottom: 6px;
+}
+
+.house-card .hc-nudge {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 8px;
+  margin-bottom: 7px;
+  border-radius: 10px;
+  background: rgba(255, 212, 0, 0.13);
+  border: 1px solid rgba(255, 212, 0, 0.42);
+}
+
+.house-card .hc-nudge-text {
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: #fef3c7;
+}
+
+.house-card .hc-nudge-ig {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  padding: 2px 9px;
+  min-height: 22px;
+  border-radius: var(--radius-pill);
+  background: #ffd400;
+  color: #0a0b10;
+  font-size: 11px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.house-card .hc-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.house-card .hc-btn-full {
+  grid-column: span 2;
+}
+
+.house-card .hc-ig-btn {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #0b0d14;
+  font-size: 13.5px;
+  font-weight: 900;
+  box-shadow: 0 2px 0 rgba(203, 213, 225, 0.9);
+}
+
+.hc-ig-ico {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.house-card .story-btn {
+  width: 100%;
+  min-height: 41px;
+  padding: 8px 14px;
+  border-radius: 13px;
+  background: linear-gradient(135deg, #ffd400 0%, #ff7a18 52%, #ec4899 100%);
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  font-size: 14.5px;
+  font-weight: 900;
+  box-shadow: 0 3px 0 #be185d;
+}
+
+.house-card .hc-drive-btn,
+.house-card .hc-walk-btn {
+  min-height: 35px;
+  padding: 6px 8px;
+  border-radius: 12px;
+  font-size: 12.5px;
+  font-weight: 800;
+}
+
+.house-card .hc-drive-btn {
+  background: rgba(255, 212, 0, 0.18);
+  color: #ffd400;
+  border: 1.5px solid rgba(255, 212, 0, 0.65);
+  box-shadow: none;
+}
+
+.house-card .hc-walk-btn {
+  background: rgba(255, 255, 255, 0.1);
+  color: #f8fafc;
+  border: 1.5px solid rgba(255, 255, 255, 0.18);
+  box-shadow: none;
+}
+
+@media (max-height: 700px) {
+  .floating-card.house-card {
+    bottom: calc(114px + env(safe-area-inset-bottom));
+    padding: 9px 12px 10px;
+  }
+  .house-card .hc-username {
+    font-size: 17.5px;
+  }
+  .house-card .hc-neighbourhood {
+    margin-bottom: 4px;
+  }
+  .house-card .hc-nudge {
+    margin-bottom: 5px;
+  }
+  .house-card .hc-ig-btn {
+    min-height: 33px;
+  }
+  .house-card .story-btn {
+    min-height: 38px;
+  }
+  .house-card .hc-drive-btn,
+  .house-card .hc-walk-btn {
+    min-height: 32px;
+  }
 }
 
 /* Live Type-Ahead Search Suggestions (Big rounded white card above search bar) */
@@ -1687,14 +1982,20 @@ body.night .joystick-base {
   }
 
   .action-row {
-    justify-content: center;
-    overflow-x: visible;
-    padding: 2px 0 4px;
+    justify-content: flex-start;
+    overflow-x: auto;
+    padding: 2px 4px 5px;
   }
 
   .mode-overlay {
     max-width: 700px;
     margin: 0 auto;
+  }
+}
+
+@media (min-width: 860px) {
+  .action-row {
+    justify-content: center;
   }
 }
 
