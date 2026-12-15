@@ -1,11 +1,13 @@
 import * as THREE from '../lib/three.min.js';
-import { createTrafficCarAssets } from './carFactory.js';
+import { createTrafficCarAssets, createSoftShadowTexture } from './carFactory.js';
 import {
   LANE_OFFSET,
   SIDEWALK_OFFSET,
   ROUNDABOUT_RADIUS,
   RIVER_Z_CENTER,
   PARK_BLOCKS,
+  METRO_STATIONS,
+  METRO_TRACK_Y,
   NS_ROADS,
   EW_ROADS,
   BRIDGE_X_CENTERS,
@@ -31,9 +33,28 @@ function createSoftBeamTexture() {
   return tex;
 }
 
-export function createCityLife(scene) {
+function createSoftBrakeGlowTexture() {
+  const w = 32;
+  const h = 32;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  const grad = ctx.createRadialGradient(w / 2, h * 0.32, 1, w / 2, h * 0.5, w * 0.48);
+  grad.addColorStop(0, 'rgba(255, 52, 52, 0.92)');
+  grad.addColorStop(0.5, 'rgba(255, 28, 36, 0.36)');
+  grad.addColorStop(1, 'rgba(255, 20, 20, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createCityLife(scene, options = {}) {
   const lifeGroup = new THREE.Group();
   scene.add(lifeGroup);
+  let hornHandler = typeof options.onCarHorn === 'function' ? options.onCarHorn : null;
 
   const roadGraph = buildRoadGraph();
   const dummy = new THREE.Object3D();
@@ -158,6 +179,29 @@ export function createCityLife(scene) {
   });
   const beamInst = new THREE.InstancedMesh(beamGeo, beamMat, CAR_COUNT);
 
+  const brakeGlowGeo = new THREE.PlaneGeometry(1.75, 1.85);
+  brakeGlowGeo.rotateX(-Math.PI / 2);
+  brakeGlowGeo.translate(0, 0.14, -2.55);
+  const brakeGlowMat = new THREE.MeshBasicMaterial({
+    map: createSoftBrakeGlowTexture(),
+    transparent: true,
+    opacity: 0.72,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const brakeGlowInst = new THREE.InstancedMesh(brakeGlowGeo, brakeGlowMat, CAR_COUNT);
+
+  const carShadowGeo = new THREE.PlaneGeometry(2.25, 4.35);
+  carShadowGeo.rotateX(-Math.PI / 2);
+  carShadowGeo.translate(0, 0.08, 0.02);
+  const carShadowMat = new THREE.MeshBasicMaterial({
+    map: createSoftShadowTexture(),
+    transparent: true,
+    opacity: 0.68,
+    depthWrite: false,
+  });
+  const carShadowInst = new THREE.InstancedMesh(carShadowGeo, carShadowMat, CAR_COUNT);
+
   const carPalette = [
     0xffd400, // DimagBazi Racing Gold
     0xdc2626, // Rosso Corsa Red
@@ -220,6 +264,8 @@ export function createCityLife(scene) {
   }
 
   const cars = [];
+  const initTailColor = new THREE.Color(0.22, 0.012, 0.015);
+  const zeroScaleMatrix = new THREE.Matrix4().makeScale(0, 0, 0);
   // Spread initial cars cleanly across distinct edges so none start overlapping
   const shuffledEdges = [...roadGraph.edges].sort(() => rand() - 0.5);
   for (let i = 0; i < CAR_COUNT; i++) {
@@ -227,6 +273,7 @@ export function createCityLife(scene) {
     const startU = 0.25 + rand() * 0.5;
     const p = evalEdgePos(startEdge, startU);
     cars.push({
+      id: i,
       edge: startEdge,
       u: startU,
       mode: 'edge', // 'edge' | 'turn'
@@ -242,17 +289,28 @@ export function createCityLife(scene) {
       yaw: p.yaw,
       baseSpeed: 10.5 + rand() * 5.0,
       speed: 11.0,
+      brakeLevel: 0,
+      isBraking: false,
+      stopWaitTime: 0,
+      crossingPauseTimer: 0,
+      crossingClearedEdgeId: null,
+      hornCooldown: 2.0 + rand() * 8.0,
+      flashTimer: 0,
     });
     carBodyInst.setColorAt(i, new THREE.Color(carPalette[i % carPalette.length]));
+    tailLampInst.setColorAt(i, initTailColor);
+    brakeGlowInst.setMatrixAt(i, zeroScaleMatrix);
   }
   if (carBodyInst.instanceColor) carBodyInst.instanceColor.needsUpdate = true;
-  lifeGroup.add(carBodyInst, carCabinInst, carAeroInst, carTireInst, carAlloyInst, headLampInst, tailLampInst, beamInst);
+  if (tailLampInst.instanceColor) tailLampInst.instanceColor.needsUpdate = true;
+  lifeGroup.add(carBodyInst, carCabinInst, carAeroInst, carTireInst, carAlloyInst, headLampInst, tailLampInst, beamInst, brakeGlowInst, carShadowInst);
 
   // =========================================================================
-  // 3. WALKING PEDESTRIANS ON FOOTPATHS & PARKS (68 animated people)
+  // 3. WALKING PEDESTRIANS ON FOOTPATHS, PLACES & METRO PLATFORMS (88 people)
   // =========================================================================
-  const PED_COUNT = 68;
+  const PED_COUNT = 88;
   const pedPaths = [];
+  const platformPaths = [];
 
   // Sidewalk loops around residential/downtown blocks (strictly on SIDEWALK_OFFSET)
   for (const rx of [-212, -170, -128, -86, -44, 44, 86, 128, 170, 212]) {
@@ -273,17 +331,39 @@ export function createCityLife(scene) {
       { x: 242, z: rz + side },
     ]);
   }
-  // Park & Downtown plaza stroll loops
+  // Park & Place stroll loops (people walking around Paheli Chowk, Case Thana, Hisaab Bank, Bazi Park & Chai Nukkad)
   for (const pk of PARK_BLOCKS) {
     const cx = (pk.xMin + pk.xMax) / 2;
     const cz = (pk.zMin + pk.zMax) / 2;
-    const rx = (pk.xMax - pk.xMin) * 0.34;
-    const rz = (pk.zMax - pk.zMin) * 0.34;
+    const rx = (pk.xMax - pk.xMin) * 0.36;
+    const rz = (pk.zMax - pk.zMin) * 0.36;
     pedPaths.push([
       { x: cx - rx, z: cz - rz },
       { x: cx + rx, z: cz - rz },
       { x: cx + rx, z: cz + rz },
       { x: cx - rx, z: cz + rz },
+    ]);
+  }
+  // Dedicated loops right around Chai Dukaan Nukkad & all 4 Metro Station plazas + elevated platforms
+  pedPaths.push([
+    { x: -61, z: -53 },
+    { x: -50, z: -53 },
+    { x: -50, z: -41 },
+    { x: -61, z: -41 },
+  ]);
+  for (const st of METRO_STATIONS) {
+    // Ground-level station plaza commuters
+    pedPaths.push([
+      { x: st.kioskX - 2.4, z: st.z - 8.5 },
+      { x: st.kioskX + 2.4, z: st.z - 8.5 },
+      { x: st.kioskX + 2.4, z: st.z + 8.5 },
+      { x: st.kioskX - 2.4, z: st.z + 8.5 },
+    ]);
+    // Elevated platform commuters
+    const px = st.x + st.sideSign * 4.6;
+    platformPaths.push([
+      { x: px, z: st.z - 8.0, fixedY: METRO_TRACK_Y + 0.18 },
+      { x: px, z: st.z + 8.0, fixedY: METRO_TRACK_Y + 0.18 },
     ]);
   }
   // Bridge pedestrian walkways (across Grand Bridge sidewalk x = +4.8 and -4.8)
@@ -327,14 +407,23 @@ export function createCityLife(scene) {
 
   const shirtColors = [0xffd400, 0xef4444, 0x3b82f6, 0x10b981, 0xf97316, 0xec4899, 0xf8fafc, 0x8b5cf6];
   const peds = [];
+  const allPedPaths = [...pedPaths, ...platformPaths];
   for (let i = 0; i < PED_COUNT; i++) {
-    const path = pedPaths[i % pedPaths.length];
+    // Ensure last 8 pedestrians walk on the 4 elevated metro platforms (2 per station)
+    const path =
+      i >= PED_COUNT - 8 && platformPaths.length > 0
+        ? platformPaths[(i - (PED_COUNT - 8)) % platformPaths.length]
+        : pedPaths[i % pedPaths.length];
     const segIdx = Math.floor(rand() * path.length);
     const t = rand();
+    const pt = path[segIdx];
     peds.push({
       path,
       segIdx,
       t,
+      x: pt.x,
+      z: pt.z,
+      fixedY: Number.isFinite(pt.fixedY) ? pt.fixedY : null,
       dir: rand() > 0.5 ? 1 : -1,
       speed: 2.1 + rand() * 1.1,
       phase: rand() * Math.PI * 2,
@@ -342,6 +431,7 @@ export function createCityLife(scene) {
     });
     pedTorsoInst.setColorAt(i, new THREE.Color(shirtColors[i % shirtColors.length]));
   }
+  void allPedPaths;
   if (pedTorsoInst.instanceColor) pedTorsoInst.instanceColor.needsUpdate = true;
   lifeGroup.add(pedTorsoInst, pedHeadInst, pedLeftLegInst, pedRightLegInst);
 
@@ -397,12 +487,15 @@ export function createCityLife(scene) {
   }
 
   // =========================================================================
-  // 5. FLYING BIRDS (26 instanced soaring birds)
+  // 5. FLYING BIRDS (26 sleek gull-slate birds — zero white floating particle strips)
   // =========================================================================
   const BIRD_COUNT = 26;
-  const wingGeo = new THREE.BoxGeometry(0.95, 0.06, 0.34);
-  wingGeo.translate(0.48, 0, 0);
-  const birdMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
+  const birdBodyGeo = new THREE.ConeGeometry(0.14, 0.72, 5);
+  birdBodyGeo.rotateX(Math.PI / 2);
+  const wingGeo = new THREE.BoxGeometry(0.82, 0.05, 0.24);
+  wingGeo.translate(0.41, 0, 0);
+  const birdMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
+  const birdBodyInst = new THREE.InstancedMesh(birdBodyGeo, birdMat, BIRD_COUNT);
   const leftWingInst = new THREE.InstancedMesh(wingGeo, birdMat, BIRD_COUNT);
   const rightWingInst = new THREE.InstancedMesh(wingGeo, birdMat, BIRD_COUNT);
 
@@ -424,7 +517,7 @@ export function createCityLife(scene) {
       flapSpeed: 8.5 + rand() * 3.5,
     });
   }
-  lifeGroup.add(leftWingInst, rightWingInst);
+  lifeGroup.add(birdBodyInst, leftWingInst, rightWingInst);
 
   // =========================================================================
   // 6. DRIFTING CLOUDS (24 smaller, higher, soft wispy clouds well above skyline)
@@ -459,14 +552,86 @@ export function createCityLife(scene) {
   const dayCloudCol = new THREE.Color(0xffffff);
   const eveCloudCol = new THREE.Color(0xffd8b8);
   const nightCloudCol = new THREE.Color(0x2a3e66);
+  const rainDayCloudCol = new THREE.Color(0xb2c2d4);
+  const rainNightCloudCol = new THREE.Color(0x1b2844);
   const dayCloudEmissive = new THREE.Color(0xe6f2ff);
   const eveCloudEmissive = new THREE.Color(0xffb685);
   const nightCloudEmissive = new THREE.Color(0x162240);
+  const rainCloudEmissive = new THREE.Color(0x64748b);
   const tmpCloudCol = new THREE.Color();
   const tmpCloudEmissive = new THREE.Color();
+  const tmpRainCloudCol = new THREE.Color();
+  const tmpTailCol = new THREE.Color();
   const greenCol = new THREE.Color(0x22c55e);
   const redCol = new THREE.Color(0xef4444);
   const amberCol = new THREE.Color(0xfacc15);
+
+  // =========================================================================
+  // 7. LIGHT RAIN SYSTEM (Instanced translucent blue droplets + puddle ripples)
+  //    Zero THREE.Points and zero white particle strips.
+  // =========================================================================
+  const RAIN_DROP_COUNT = 220;
+  const RAIN_AREA_SPAN = 150;
+  const RAIN_TOP_Y = 56;
+  const rainDropGeo = new THREE.CylinderGeometry(0.024, 0.036, 0.78, 4);
+  const rainDropMat = new THREE.MeshBasicMaterial({
+    color: 0x7dd3fc,
+    transparent: true,
+    opacity: 0.44,
+    depthWrite: false,
+  });
+  const rainInst = new THREE.InstancedMesh(rainDropGeo, rainDropMat, RAIN_DROP_COUNT);
+  rainInst.frustumCulled = false;
+  rainInst.visible = false;
+
+  const rainDrops = [];
+  for (let i = 0; i < RAIN_DROP_COUNT; i++) {
+    rainDrops.push({
+      ox: (rand() - 0.5) * RAIN_AREA_SPAN,
+      oz: (rand() - 0.5) * RAIN_AREA_SPAN,
+      y: rand() * RAIN_TOP_Y,
+      speed: 34 + rand() * 12,
+      scaleY: 0.85 + rand() * 0.45,
+    });
+    dummy.position.set(0, -100, 0);
+    dummy.scale.set(0, 0, 0);
+    dummy.updateMatrix();
+    rainInst.setMatrixAt(i, dummy.matrix);
+  }
+  lifeGroup.add(rainInst);
+
+  const SPLASH_COUNT = 44;
+  const splashGeo = new THREE.RingGeometry(0.15, 0.24, 10);
+  splashGeo.rotateX(-Math.PI / 2);
+  const splashMat = new THREE.MeshBasicMaterial({
+    color: 0xbae6fd,
+    transparent: true,
+    opacity: 0.32,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const splashInst = new THREE.InstancedMesh(splashGeo, splashMat, SPLASH_COUNT);
+  splashInst.frustumCulled = false;
+  splashInst.visible = false;
+
+  const rainSplashes = [];
+  for (let i = 0; i < SPLASH_COUNT; i++) {
+    rainSplashes.push({
+      ox: (rand() - 0.5) * 110,
+      oz: (rand() - 0.5) * 110,
+      phase: rand(),
+    });
+    splashInst.setMatrixAt(i, dummy.matrix);
+  }
+  lifeGroup.add(splashInst);
+
+  const dayRainDropCol = new THREE.Color(0x7dd3fc);
+  const nightRainDropCol = new THREE.Color(0x93c5fd);
+
+  let nextGlobalHornAt = 3.5;
+  let hornEvents = 0;
+  let brakingCarsCount = 0;
+  let stoppedCarsCount = 0;
 
   function updateTrafficLights(elapsed) {
     for (let i = 0; i < signalHeads.length; i++) {
@@ -480,20 +645,32 @@ export function createCityLife(scene) {
     if (ewLensInst.instanceColor) ewLensInst.instanceColor.needsUpdate = true;
   }
 
-  function updateCars(dt, elapsed, nightMix, eveningMix = 0) {
-    const warmLit = Math.min(1, eveningMix * 0.65 + nightMix);
-    headLampMat.emissiveIntensity = THREE.MathUtils.lerp(0.55, 3.0, warmLit);
-    tailLampMat.emissiveIntensity = THREE.MathUtils.lerp(0.65, 2.7, warmLit);
-    carBodyMat.envMapIntensity = THREE.MathUtils.lerp(1.3, 0.65, nightMix);
+  function updateCars(dt, elapsed, nightMix, eveningMix = 0, rainMix = 0) {
+    const warmLit = Math.min(1, eveningMix * 0.72 + nightMix);
+    const rain = THREE.MathUtils.clamp(rainMix, 0, 1);
+    headLampMat.emissiveIntensity = THREE.MathUtils.lerp(0.55, 3.1, Math.max(warmLit, rain * 0.45));
+    carBodyMat.envMapIntensity = THREE.MathUtils.lerp(1.3, 0.68, nightMix) + rain * 0.25;
     carCabinMat.envMapIntensity = THREE.MathUtils.lerp(1.65, 0.85, nightMix);
     carAlloyMat.envMapIntensity = THREE.MathUtils.lerp(1.45, 0.75, nightMix);
-    beamMat.opacity = THREE.MathUtils.lerp(0.0, 0.34, warmLit);
+    beamMat.opacity = THREE.MathUtils.lerp(0.0, 0.36 + rain * 0.1, Math.max(warmLit, rain * 0.35));
+    brakeGlowMat.opacity = 0.52 + warmLit * 0.32 + rain * 0.18;
+    carShadowMat.opacity = THREE.MathUtils.lerp(0.68, 0.36, nightMix) * (1 - rain * 0.25);
+
+    brakingCarsCount = 0;
+    stoppedCarsCount = 0;
 
     for (let i = 0; i < cars.length; i++) {
       const car = cars[i];
+      car.hornCooldown = Math.max(0, car.hornCooldown - dt);
+      car.flashTimer = Math.max(0, car.flashTimer - dt);
+
+      const edgeInfo = car.mode === 'edge' ? evalEdgePos(car.edge, car.u) : null;
+      const remainingDist = edgeInfo ? (1 - car.u) * edgeInfo.len : 99;
 
       // Check car ahead in forward direction (same lane / turn) to avoid any overlap
-      let desiredSpeed = car.baseSpeed;
+      let desiredSpeed = car.baseSpeed * (1 - rain * 0.08);
+      let blockedByCar = false;
+      let stoppedByControl = false;
       const fx = Math.sin(car.yaw);
       const fz = Math.cos(car.yaw);
       for (let j = 0; j < cars.length; j++) {
@@ -502,36 +679,117 @@ export function createCityLife(scene) {
         const dx = other.x - car.x;
         const dz = other.z - car.z;
         const distSq = dx * dx + dz * dz;
-        if (distSq > 95) continue;
+        if (distSq > 110) continue;
         const fwdDist = dx * fx + dz * fz;
-        if (fwdDist > 0.05 && fwdDist < 9.2) {
+        if (fwdDist > 0.05 && fwdDist < 9.8) {
           const latDist = Math.abs(-fz * dx + fx * dz);
           if (latDist < 2.55) {
-            const gapFactor = Math.max(0, (fwdDist - 5.0) / 4.2);
-            desiredSpeed = Math.min(desiredSpeed, other.speed * gapFactor);
+            const gapFactor = Math.max(0, (fwdDist - 5.2) / 4.6);
+            const capSpeed = other.speed * gapFactor;
+            if (capSpeed < desiredSpeed) {
+              desiredSpeed = capSpeed;
+              if (fwdDist < 8.4 && other.speed < 4.5) blockedByCar = true;
+            }
           }
         }
-        // Extra intersection courtesy: yield before entering intersection if a turning car is directly crossing
-        if (car.mode === 'edge' && car.u > 0.85 && other.mode === 'turn' && distSq < 42 && j < i) {
+        // Extra intersection courtesy: yield before entering intersection if a turning/crossing car is inside
+        if (
+          car.mode === 'edge' &&
+          remainingDist >= 1.4 &&
+          remainingDist <= 9.2 &&
+          car.stopWaitTime < 4.0 &&
+          (other.mode === 'turn' || (other.mode === 'edge' && other.edge.to === car.edge.to && other.edge.axis !== car.edge.axis && other.u > 0.86)) &&
+          distSq < 56 &&
+          (other.mode === 'turn' || j < i)
+        ) {
           desiredSpeed = 0;
+          stoppedByControl = true;
         }
       }
 
-      // Check red traffic signal near end of straight edge
+      // Traffic signal stop/go cleanly behind zebra crossing
       if (car.mode === 'edge' && car.edge.kind === 'straight' && car.edge.to.hasSignal) {
-        const remainingDist = (1 - car.u) * evalEdgePos(car.edge, car.u).len;
-        if (remainingDist < 5.5 && remainingDist > 0.4) {
+        if (remainingDist >= 1.6 && remainingDist <= 11.5) {
           const phase = getNodeSignalPhase(car.edge.to, elapsed);
           const isNS = car.edge.axis === 'NS';
           const canGo = isNS ? phase === 'NS_GREEN' : phase === 'EW_GREEN';
-          if (!canGo) desiredSpeed = 0;
+          if (!canGo) {
+            stoppedByControl = true;
+            if (remainingDist <= 3.2) {
+              desiredSpeed = 0;
+            } else {
+              desiredSpeed = Math.min(desiredSpeed, ((remainingDist - 3.2) / 8.3) * car.baseSpeed);
+            }
+          }
         }
       }
+
+      // Unsignaled crossings & pedestrian zebra crossing yield
+      if (car.mode === 'edge' && car.edge.kind === 'straight' && !car.edge.to.hasSignal && remainingDist >= 1.4 && remainingDist <= 10.5) {
+        const crossX = car.edge.to.x - car.edge.dirX * 5.5;
+        const crossZ = car.edge.to.z - car.edge.dirZ * 5.5;
+        let pedNearCross = false;
+        for (let pi = 0; pi < peds.length; pi++) {
+          const pd = peds[pi];
+          const pdx = pd.x - crossX;
+          const pdz = pd.z - crossZ;
+          if (pdx * pdx + pdz * pdz < 18.5) {
+            pedNearCross = true;
+            break;
+          }
+        }
+        if (pedNearCross && car.stopWaitTime < 3.6) {
+          desiredSpeed = remainingDist <= 3.4 ? 0 : Math.min(desiredSpeed, ((remainingDist - 3.4) / 7.1) * car.baseSpeed);
+          stoppedByControl = true;
+        } else if (car.edge.to.isIntersection) {
+          if (remainingDist <= 4.4 && remainingDist >= 1.8 && car.crossingClearedEdgeId !== car.edge.id) {
+            car.crossingClearedEdgeId = car.edge.id;
+            if ((i + Math.floor(elapsed * 0.25)) % 4 === 0) {
+              car.crossingPauseTimer = 0.75 + rand() * 0.75;
+            }
+          }
+          if (car.crossingPauseTimer > 0) {
+            car.crossingPauseTimer = Math.max(0, car.crossingPauseTimer - dt);
+            desiredSpeed = 0;
+            stoppedByControl = true;
+          } else if (remainingDist < 7.8) {
+            desiredSpeed = Math.min(desiredSpeed, 7.2);
+          }
+        }
+      }
+
+      const isDecelerating = desiredSpeed < car.speed - 0.85;
+      const isStoppedOrHolding = desiredSpeed < 1.0 && car.speed < 2.2;
+      car.isBraking = isDecelerating || isStoppedOrHolding;
+      if (car.isBraking) brakingCarsCount++;
+      if (car.speed < 1.5 && (stoppedByControl || blockedByCar)) {
+        stoppedCarsCount++;
+        car.stopWaitTime += dt;
+      } else {
+        car.stopWaitTime = 0;
+      }
+
+      // Occasional realistic city horn when reacting to stopped traffic or waiting at signals/crossings
+      if (
+        elapsed >= nextGlobalHornAt &&
+        car.hornCooldown <= 0 &&
+        ((blockedByCar && car.speed < 4.5 && (isDecelerating || car.stopWaitTime > 0.45)) ||
+          (isDecelerating && car.speed > 5.5 && remainingDist < 10))
+      ) {
+        nextGlobalHornAt = elapsed + 6.0 + rand() * 7.5;
+        car.hornCooldown = 12.0 + rand() * 14.0;
+        car.flashTimer = 0.24;
+        hornEvents++;
+        hornHandler?.({ x: car.x, z: car.z, intensity: 0.78 + rand() * 0.22, carIndex: i });
+      }
+
+      const targetBrake = car.isBraking ? 1 : 0;
+      car.brakeLevel += (targetBrake - car.brakeLevel) * Math.min(1, dt * (targetBrake > car.brakeLevel ? 14 : 9));
 
       car.speed += (desiredSpeed - car.speed) * Math.min(1, dt * 6.5);
 
       if (car.mode === 'edge') {
-        const info = evalEdgePos(car.edge, car.u);
+        const info = edgeInfo;
         const du = (car.speed * dt) / Math.max(2, info.len);
         car.u += du;
         if (car.u >= 1) {
@@ -604,7 +862,28 @@ export function createCityLife(scene) {
       carAlloyInst.setMatrixAt(i, dummy.matrix);
       headLampInst.setMatrixAt(i, dummy.matrix);
       tailLampInst.setMatrixAt(i, dummy.matrix);
+      carShadowInst.setMatrixAt(i, dummy.matrix);
+
+      // Per-car brake lights: bright glowing crimson when braking/stopped, muted red when cruising
+      const baseRed = THREE.MathUtils.lerp(0.22, 0.75, warmLit);
+      const redIntensity = THREE.MathUtils.lerp(baseRed, 2.85, car.brakeLevel);
+      tmpTailCol.setRGB(redIntensity, 0.015 + car.brakeLevel * 0.10, 0.015 + car.brakeLevel * 0.06);
+      tailLampInst.setColorAt(i, tmpTailCol);
+
+      if (car.flashTimer > 0) {
+        dummy.scale.set(1.22, 1, 1.28);
+        dummy.updateMatrix();
+      }
       beamInst.setMatrixAt(i, dummy.matrix);
+
+      if (car.brakeLevel > 0.12) {
+        const bs = 0.72 + car.brakeLevel * 0.45;
+        dummy.scale.set(bs, 1, 0.7 + car.brakeLevel * 0.55);
+        dummy.updateMatrix();
+        brakeGlowInst.setMatrixAt(i, dummy.matrix);
+      } else {
+        brakeGlowInst.setMatrixAt(i, zeroScaleMatrix);
+      }
     }
 
     carBodyInst.instanceMatrix.needsUpdate = true;
@@ -614,7 +893,10 @@ export function createCityLife(scene) {
     carAlloyInst.instanceMatrix.needsUpdate = true;
     headLampInst.instanceMatrix.needsUpdate = true;
     tailLampInst.instanceMatrix.needsUpdate = true;
+    if (tailLampInst.instanceColor) tailLampInst.instanceColor.needsUpdate = true;
     beamInst.instanceMatrix.needsUpdate = true;
+    brakeGlowInst.instanceMatrix.needsUpdate = true;
+    carShadowInst.instanceMatrix.needsUpdate = true;
   }
 
   function updatePedestrians(dt) {
@@ -643,8 +925,10 @@ export function createCityLife(scene) {
       const pb = path[pbIdx];
       const x = pa.x + (pb.x - pa.x) * p.t;
       const z = pa.z + (pb.z - pa.z) * p.t;
+      p.x = x;
+      p.z = z;
       const yaw = Math.atan2(pb.x - pa.x, pb.z - pa.z);
-      const y = getGroundHeightAt(x, z);
+      const y = p.fixedY !== null ? p.fixedY : getGroundHeightAt(x, z);
 
       p.phase += dt * p.speed * 3.8;
       const bob = Math.abs(Math.sin(p.phase)) * 0.08;
@@ -704,8 +988,12 @@ export function createCityLife(scene) {
       const flap = Math.sin(elapsed * b.flapSpeed + b.phase) * 0.65;
 
       dummy.position.set(x, y, z);
-      dummy.rotation.set(0, yaw, flap, 'YXZ');
+      dummy.rotation.set(0, yaw, 0, 'YXZ');
       dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      birdBodyInst.setMatrixAt(i, dummy.matrix);
+
+      dummy.rotation.set(0, yaw, flap, 'YXZ');
       dummy.updateMatrix();
       leftWingInst.setMatrixAt(i, dummy.matrix);
 
@@ -713,18 +1001,25 @@ export function createCityLife(scene) {
       dummy.updateMatrix();
       rightWingInst.setMatrixAt(i, dummy.matrix);
     }
+    birdBodyInst.instanceMatrix.needsUpdate = true;
     leftWingInst.instanceMatrix.needsUpdate = true;
     rightWingInst.instanceMatrix.needsUpdate = true;
   }
 
-  function updateClouds(dt, nightMix, eveningMix = 0) {
+  function updateClouds(dt, nightMix, eveningMix = 0, rainMix = 0) {
+    const rain = THREE.MathUtils.clamp(rainMix, 0, 1);
     tmpCloudCol.copy(dayCloudCol).lerp(eveCloudCol, eveningMix);
-    cloudMat.color.copy(tmpCloudCol).lerp(nightCloudCol, nightMix);
+    tmpCloudCol.lerp(nightCloudCol, nightMix);
+    tmpRainCloudCol.copy(rainDayCloudCol).lerp(rainNightCloudCol, nightMix);
+    cloudMat.color.copy(tmpCloudCol).lerp(tmpRainCloudCol, rain * 0.72);
+
     tmpCloudEmissive.copy(dayCloudEmissive).lerp(eveCloudEmissive, eveningMix);
-    cloudMat.emissive.copy(tmpCloudEmissive).lerp(nightCloudEmissive, nightMix);
-    cloudMat.emissiveIntensity = THREE.MathUtils.lerp(0.35, 0.14, nightMix);
+    tmpCloudEmissive.lerp(nightCloudEmissive, nightMix);
+    cloudMat.emissive.copy(tmpCloudEmissive).lerp(rainCloudEmissive, rain * 0.55);
+    cloudMat.emissiveIntensity = THREE.MathUtils.lerp(0.35, 0.14, nightMix) * (1 - rain * 0.45);
     const eveOp = THREE.MathUtils.lerp(0.56, 0.5, eveningMix);
-    cloudMat.opacity = THREE.MathUtils.lerp(eveOp, 0.24, nightMix);
+    const baseOp = THREE.MathUtils.lerp(eveOp, 0.24, nightMix);
+    cloudMat.opacity = THREE.MathUtils.lerp(baseOp, Math.max(baseOp, 0.74 - nightMix * 0.35), rain);
 
     let idx = 0;
     for (let i = 0; i < clouds.length; i++) {
@@ -750,13 +1045,67 @@ export function createCityLife(scene) {
     cloudInst.instanceMatrix.needsUpdate = true;
   }
 
+  function updateRain(dt, elapsed, nightMix, rainMix = 0, focusX = 0, focusZ = 0) {
+    const rain = THREE.MathUtils.clamp(rainMix, 0, 1);
+    if (rain <= 0.01) {
+      rainInst.visible = false;
+      splashInst.visible = false;
+      return;
+    }
+
+    rainInst.visible = true;
+    splashInst.visible = true;
+    rainDropMat.color.copy(dayRainDropCol).lerp(nightRainDropCol, nightMix);
+    rainDropMat.opacity = 0.42 * rain;
+    splashMat.opacity = 0.34 * rain;
+
+    const fx = Number.isFinite(focusX) ? focusX : 0;
+    const fz = Number.isFinite(focusZ) ? focusZ : 0;
+    const halfSpan = RAIN_AREA_SPAN * 0.5;
+    const splashHalf = 55;
+
+    for (let i = 0; i < rainDrops.length; i++) {
+      const d = rainDrops[i];
+      d.y -= d.speed * dt;
+      d.ox += 2.2 * dt;
+      if (d.y < 0.2) {
+        d.y += RAIN_TOP_Y;
+      }
+      const wx = fx + ((((d.ox - fx + halfSpan) % RAIN_AREA_SPAN) + RAIN_AREA_SPAN) % RAIN_AREA_SPAN) - halfSpan;
+      const wz = fz + ((((d.oz - fz + halfSpan) % RAIN_AREA_SPAN) + RAIN_AREA_SPAN) % RAIN_AREA_SPAN) - halfSpan;
+
+      dummy.position.set(wx, d.y, wz);
+      dummy.rotation.set(0.04, 0, -0.08);
+      dummy.scale.set(1, d.scaleY, 1);
+      dummy.updateMatrix();
+      rainInst.setMatrixAt(i, dummy.matrix);
+    }
+    rainInst.instanceMatrix.needsUpdate = true;
+
+    for (let i = 0; i < rainSplashes.length; i++) {
+      const s = rainSplashes[i];
+      const t = (elapsed * 2.4 + s.phase) % 1;
+      const wx = fx + ((((s.ox - fx + splashHalf) % 110) + 110) % 110) - splashHalf;
+      const wz = fz + ((((s.oz - fz + splashHalf) % 110) + 110) % 110) - splashHalf;
+      const scale = 0.35 + t * 1.45;
+
+      dummy.position.set(wx, 0.09, wz);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(scale, 1, scale);
+      dummy.updateMatrix();
+      splashInst.setMatrixAt(i, dummy.matrix);
+    }
+    splashInst.instanceMatrix.needsUpdate = true;
+  }
+
   // Run 1 initial update so matrices are populated immediately on frame 0
   updateTrafficLights(0);
-  updateCars(0.016, 0, 0);
+  updateCars(0.016, 0, 0, 0, 0);
   updatePedestrians(0.016);
   updateBoats(0.016, 0);
   updateBirds(0);
-  updateClouds(0.016, 0);
+  updateClouds(0.016, 0, 0, 0);
+  updateRain(0.016, 0, 0, 0, 0, 0);
 
   return {
     cars,
@@ -765,13 +1114,32 @@ export function createCityLife(scene) {
     clouds,
     boats,
     roadGraph,
-    update(dt, elapsed, nightMix, eveningMix = 0) {
+    tailLampInst,
+    brakeGlowInst,
+    carShadowInst,
+    rainInst,
+    splashInst,
+    setHornHandler(fn) {
+      hornHandler = typeof fn === 'function' ? fn : null;
+    },
+    getTrafficStats() {
+      return {
+        carCount: cars.length,
+        brakingCars: brakingCarsCount,
+        stoppedCars: stoppedCarsCount,
+        hornEvents,
+        rainVisible: rainInst.visible,
+        rainDropCount: rainInst.visible ? RAIN_DROP_COUNT : 0,
+      };
+    },
+    update(dt, elapsed, nightMix, eveningMix = 0, rainMix = 0, focusX = 0, focusZ = 0) {
       updateTrafficLights(elapsed);
-      updateCars(dt, elapsed, nightMix, eveningMix);
+      updateCars(dt, elapsed, nightMix, eveningMix, rainMix);
       updatePedestrians(dt);
       updateBoats(dt, elapsed);
       updateBirds(elapsed);
-      updateClouds(dt, nightMix, eveningMix);
+      updateClouds(dt, nightMix, eveningMix, rainMix);
+      updateRain(dt, elapsed, nightMix, rainMix, focusX, focusZ);
     },
   };
 }

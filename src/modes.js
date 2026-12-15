@@ -8,6 +8,8 @@ import {
   BAZI_TOWER_RADIUS,
   CITY_HALF_SIZE,
   DOWNTOWN_BUILDINGS,
+  LANE_OFFSET,
+  NS_ROADS,
   resolveCityCollision,
   getGroundHeightAt,
 } from './cityLayout.js';
@@ -18,7 +20,7 @@ function resolveFullCollision(x, z, radius, houses) {
   if (houses && houses.length > 0) {
     for (let i = 0; i < houses.length; i++) {
       const h = houses[i];
-      const half = (h.tier === 'burj' ? 5.2 : h.tier === 'bangla' ? 4.6 : 3.2) + radius;
+      const half = (h.tier === 'burj' ? 5.4 : h.tier === 'bangla' ? 5.1 : 4.3) + radius;
       const dx = pos.x - h.x;
       const dz = pos.z - h.z;
       if (Math.abs(dx) < half && Math.abs(dz) < half) {
@@ -89,9 +91,9 @@ function resolveHeliBounds(x, y, z, houses) {
   if (houses && houses.length > 0) {
     for (let i = 0; i < houses.length; i++) {
       const h = houses[i];
-      const topY = h.tier === 'burj' ? 118 : h.tier === 'bangla' ? 10.5 : 6.2;
+      const topY = h.tier === 'burj' ? 26 : h.tier === 'bangla' ? 14.0 : 9.5;
       if (y >= topY) continue;
-      const half = (h.tier === 'burj' ? 4.8 : h.tier === 'bangla' ? 4.4 : 3.0) + heliRadius;
+      const half = (h.tier === 'burj' ? 5.0 : h.tier === 'bangla' ? 4.8 : 4.0) + heliRadius;
       const dx = nx - h.x;
       const dz = nz - h.z;
       if (Math.abs(dx) < half && Math.abs(dz) < half) {
@@ -111,7 +113,8 @@ function resolveHeliBounds(x, y, z, houses) {
   return { x: nx, y: ny, z: nz, minY, hitFloor, hitCeiling };
 }
 
-export function createExplorerModes(scene) {
+export function createExplorerModes(scene, initOptions = {}) {
+  let metroSystem = initOptions?.metroSystem || null;
   // =========================================================
   // 1. GHOOMO (Stylized Walk Explorer)
   // =========================================================
@@ -358,6 +361,7 @@ export function createExplorerModes(scene) {
   let carEffectiveGas = 0;
   let carEffectiveSteer = 0;
   let audioHeliLoad = 0;
+  const metroLook = { yawOffset: 0.92, pitch: -0.02 };
 
   const pressedKeys = new Set();
 
@@ -386,13 +390,57 @@ export function createExplorerModes(scene) {
   const _desiredCamPos = new THREE.Vector3();
   const _desiredTarget = new THREE.Vector3();
 
-  function setMode(mode, camera, controls) {
+  function computeNearHouseWalkSpawn(house, houses) {
+    const fx = Math.sin(house.rotY || 0);
+    const fz = Math.cos(house.rotY || 0);
+    const tx = fz;
+    const tz = -fx;
+    const rawX = house.x + fx * 8.2;
+    const rawZ = house.z + fz * 8.2;
+    const pos = resolveFullCollision(rawX, rawZ, 0.55, houses);
+    const rotY = Math.atan2(-fx, -fz);
+    return { x: pos.x, z: pos.z, rotY, fx, fz, tx, tz };
+  }
+
+  function computeNearHouseCarSpawn(house, houses) {
+    const fx = Math.sin(house.rotY || 0);
+    const fz = Math.cos(house.rotY || 0);
+    let rawX = house.x + fx * 11.8;
+    let rawZ = house.z + fz * 11.8;
+    let rotY = Math.atan2(-fz, fx);
+
+    if (!house.isOverflow && Math.abs(fx) > 0.5 && NS_ROADS.length > 0) {
+      const targetRoadX = house.x + fx * 13;
+      let nearestRoadX = NS_ROADS[0];
+      let bestDist = Math.abs(targetRoadX - nearestRoadX);
+      for (let i = 1; i < NS_ROADS.length; i++) {
+        const d = Math.abs(targetRoadX - NS_ROADS[i]);
+        if (d < bestDist) {
+          bestDist = d;
+          nearestRoadX = NS_ROADS[i];
+        }
+      }
+      const laneSign = nearestRoadX > house.x ? -1 : 1;
+      rawX = nearestRoadX + laneSign * LANE_OFFSET;
+      rawZ = house.z;
+      rotY = laneSign > 0 ? Math.PI : 0;
+    }
+
+    const pos = resolveFullCollision(rawX, rawZ, 1.35, houses);
+    return { x: pos.x, z: pos.z, rotY };
+  }
+
+  function setMode(mode, camera, controls, options = {}) {
+    const nearHouse = options?.nearHouse || null;
+    const nearPos = options?.nearPos || null;
+    const houses = options?.houses || null;
+
     activeMode = mode;
     walkerGroup.visible = mode === 'ghoomo';
     carGroup.visible = mode === 'gaadi';
     heliGroup.visible = mode === 'helicopter';
 
-    if (mode !== 'gaadi') {
+    if (mode !== 'gaadi' && mode !== 'metro') {
       carState.steerInput = 0;
       carState.gasInput = 0;
       carEffectiveGas = 0;
@@ -412,25 +460,102 @@ export function createExplorerModes(scene) {
       audioHeliLoad = 0;
     }
 
-    if (mode === 'ghoomo') {
-      walkerState.x = -3.5;
-      walkerState.z = 26.5;
-      walkerState.rotY = Math.PI;
-      walkerState.walkPhase = 0;
-      const gy = getGroundHeightAt(walkerState.x, walkerState.z);
-      walkerGroup.position.set(walkerState.x, gy, walkerState.z);
-      walkerGroup.rotation.y = walkerState.rotY;
+    if (mode === 'metro') {
+      carState.steerInput = 0;
+      carState.gasInput = 0;
+      carEffectiveGas = 0;
+      carEffectiveSteer = 0;
+      metroLook.yawOffset = 0.92;
+      metroLook.pitch = -0.02;
+      if (Math.abs(camera.fov - 62) > 0.1) {
+        camera.fov = 62;
+        camera.updateProjectionMatrix();
+      }
+      controls.enabled = false;
+      camera.up.set(0, 1, 0);
+      if (metroSystem) {
+        metroSystem.getCoachCameraPose(metroLook.yawOffset, metroLook.pitch, camera.position, controls.target);
+        camera.lookAt(controls.target);
+      }
+    } else if (mode === 'ghoomo') {
+      if (nearPos) {
+        const pos = resolveFullCollision(nearPos.x, nearPos.z, 0.55, houses);
+        walkerState.x = pos.x;
+        walkerState.z = pos.z;
+        walkerState.rotY = nearPos.rotY ?? Math.PI;
+        walkerState.walkPhase = 0;
+        const gy = getGroundHeightAt(walkerState.x, walkerState.z);
+        walkerGroup.position.set(walkerState.x, gy, walkerState.z);
+        walkerGroup.rotation.y = walkerState.rotY;
 
-      applyOrbitControlsConfig(controls, THREE, 'follow');
-      controls.minDistance = 4;
-      controls.maxDistance = 32;
-      controls.target.set(walkerState.x, gy + 1.5, walkerState.z);
-      camera.position.set(walkerState.x + 3.2, gy + 5.2, walkerState.z + 10.5);
-      clampCameraOrbit(camera, controls, { minCameraY: 2.2 });
+        applyOrbitControlsConfig(controls, THREE, 'follow');
+        controls.minDistance = 4;
+        controls.maxDistance = 32;
+        controls.target.set(walkerState.x, gy + 1.5, walkerState.z);
+        camera.position.set(walkerState.x + 4.5, gy + 5.2, walkerState.z + 9.5);
+        clampCameraOrbit(camera, controls, { minCameraY: 2.2 });
+      } else if (nearHouse) {
+        const spawn = computeNearHouseWalkSpawn(nearHouse, houses);
+        walkerState.x = spawn.x;
+        walkerState.z = spawn.z;
+        walkerState.rotY = spawn.rotY;
+        walkerState.walkPhase = 0;
+        const gy = getGroundHeightAt(walkerState.x, walkerState.z);
+        walkerGroup.position.set(walkerState.x, gy, walkerState.z);
+        walkerGroup.rotation.y = walkerState.rotY;
+
+        applyOrbitControlsConfig(controls, THREE, 'follow');
+        controls.minDistance = 4;
+        controls.maxDistance = 32;
+        controls.target.set(walkerState.x, gy + 1.5, walkerState.z);
+        camera.position.set(
+          walkerState.x + spawn.fx * 9.0 + spawn.tx * 2.8,
+          gy + 5.0,
+          walkerState.z + spawn.fz * 9.0 + spawn.tz * 2.8
+        );
+        clampCameraOrbit(camera, controls, { minCameraY: 2.2 });
+      } else {
+        walkerState.x = -3.5;
+        walkerState.z = 26.5;
+        walkerState.rotY = Math.PI;
+        walkerState.walkPhase = 0;
+        const gy = getGroundHeightAt(walkerState.x, walkerState.z);
+        walkerGroup.position.set(walkerState.x, gy, walkerState.z);
+        walkerGroup.rotation.y = walkerState.rotY;
+
+        applyOrbitControlsConfig(controls, THREE, 'follow');
+        controls.minDistance = 4;
+        controls.maxDistance = 32;
+        controls.target.set(walkerState.x, gy + 1.5, walkerState.z);
+        camera.position.set(walkerState.x + 3.2, gy + 5.2, walkerState.z + 10.5);
+        clampCameraOrbit(camera, controls, { minCameraY: 2.2 });
+      }
     } else if (mode === 'gaadi') {
-      carState.x = 2.25;
-      carState.z = 27.5;
-      carState.rotY = 0;
+      if (nearPos) {
+        let nearestRoadX = NS_ROADS[0];
+        let bestDist = Math.abs(nearPos.x - nearestRoadX);
+        for (let i = 1; i < NS_ROADS.length; i++) {
+          const d = Math.abs(nearPos.x - NS_ROADS[i]);
+          if (d < bestDist) {
+            bestDist = d;
+            nearestRoadX = NS_ROADS[i];
+          }
+        }
+        const laneSign = nearestRoadX > nearPos.x ? -1 : 1;
+        const pos = resolveFullCollision(nearestRoadX + laneSign * LANE_OFFSET, nearPos.z, 1.35, houses);
+        carState.x = pos.x;
+        carState.z = pos.z;
+        carState.rotY = laneSign > 0 ? Math.PI : 0;
+      } else if (nearHouse) {
+        const spawn = computeNearHouseCarSpawn(nearHouse, houses);
+        carState.x = spawn.x;
+        carState.z = spawn.z;
+        carState.rotY = spawn.rotY;
+      } else {
+        carState.x = 2.25;
+        carState.z = 27.5;
+        carState.rotY = 0;
+      }
       carState.speed = 0;
       const gy = getGroundHeightAt(carState.x, carState.z);
       carGroup.position.set(carState.x, gy, carState.z);
@@ -439,8 +564,10 @@ export function createExplorerModes(scene) {
       applyOrbitControlsConfig(controls, THREE, 'follow');
       controls.minDistance = 7;
       controls.maxDistance = 36;
-      controls.target.set(carState.x, gy + 1.4, carState.z + 4);
-      camera.position.set(carState.x - 2.5, gy + 5.6, carState.z - 11.5);
+      const fx = Math.sin(carState.rotY);
+      const fz = Math.cos(carState.rotY);
+      controls.target.set(carState.x + fx * 4.0, gy + 1.4, carState.z + fz * 4.0);
+      camera.position.set(carState.x - fx * 11.2, gy + 5.5, carState.z - fz * 11.2);
       clampCameraOrbit(camera, controls, { minCameraY: 2.2 });
     } else if (mode === 'helicopter') {
       heliState.x = HELI_SPAWN_X;
@@ -590,9 +717,10 @@ export function createExplorerModes(scene) {
       }
       carState.speed = Math.max(-12, Math.min(34, carState.speed));
 
-      // Extra brake glow when pressing brake/reverse
-      if (gas < -0.1) {
-        taillightMat.emissiveIntensity = THREE.MathUtils.lerp(2.2, 3.8, warmLit);
+      // Extra brake glow when pressing brake/reverse or holding stopped
+      const isPlayerBraking = (gas < -0.1 && carState.speed > -0.2) || (Math.abs(gas) < 0.05 && Math.abs(carState.speed) < 0.6);
+      if (isPlayerBraking) {
+        taillightMat.emissiveIntensity = THREE.MathUtils.lerp(2.4, 4.0, warmLit);
       }
 
       if (Math.abs(carState.speed) > 0.25) {
@@ -740,11 +868,37 @@ export function createExplorerModes(scene) {
       camera.position.lerp(_desiredCamPos, camPosAlpha);
       controls.target.lerp(_desiredTarget, camTargetAlpha);
       camera.lookAt(controls.target);
+    } else if (activeMode === 'metro') {
+      let yawDelta = 0;
+      let pitchDelta = 0;
+      if (isKeyLeft()) yawDelta += 1;
+      if (isKeyRight()) yawDelta -= 1;
+      if (isKeyUp()) pitchDelta += 1;
+      if (isKeyDown()) pitchDelta -= 1;
+      if (yawDelta !== 0 || pitchDelta !== 0) {
+        metroLook.yawOffset += yawDelta * dt * 1.45;
+        metroLook.pitch = THREE.MathUtils.clamp(metroLook.pitch + pitchDelta * dt * 0.9, -0.58, 0.62);
+      }
+      camera.up.set(0, 1, 0);
+      if (metroSystem) {
+        metroSystem.getCoachCameraPose(metroLook.yawOffset, metroLook.pitch, camera.position, controls.target);
+        camera.lookAt(controls.target);
+      }
     }
+  }
+
+  function addMetroLookDelta(dx, dy) {
+    metroLook.yawOffset -= dx * 0.0058;
+    metroLook.pitch = THREE.MathUtils.clamp(metroLook.pitch - dy * 0.0046, -0.58, 0.62);
   }
 
   return {
     setMode,
+    setMetroSystem(ms) {
+      metroSystem = ms || null;
+    },
+    addMetroLookDelta,
+    getMetroLookState: () => ({ ...metroLook }),
     setShirtColor,
     setJoystick,
     setDriveInputs,
@@ -754,6 +908,8 @@ export function createExplorerModes(scene) {
     update,
     getActiveMode: () => activeMode,
     getCarSpeed: () => carState.speed,
+    getCarState: () => ({ ...carState }),
+    getWalkerState: () => ({ ...walkerState }),
     getHeliState: () => ({ ...heliState }),
     getAudioState: () => ({
       mode: activeMode,
@@ -765,11 +921,12 @@ export function createExplorerModes(scene) {
       walkerX: walkerState.x,
       walkerZ: walkerState.z,
       walkPhase: walkerState.walkPhase,
-      walkSpeed,
+      walkSpeed: walkerSpeed,
       heliX: heliState.x,
       heliY: heliState.y,
       heliZ: heliState.z,
       heliLoad: audioHeliLoad,
+      metroSpeed: metroSystem ? metroSystem.getTrainState().speed : 0,
     }),
   };
 }

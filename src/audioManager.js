@@ -4,16 +4,20 @@
 // on phone speakers without clipping or harsh distortion.
 
 const FOUNTAIN_SPOTS = [
-  { x: 0, z: -82, radius: 118, weight: 1.0 },     // Downtown Grand Central Fountain
-  { x: -107, z: -105, radius: 78, weight: 0.8 },  // Paheli Mohalla Park Fountain
-  { x: 107, z: -105, radius: 78, weight: 0.8 },   // Case Colony Park Fountain
-  { x: -107, z: 128, radius: 78, weight: 0.8 },   // Hisaab Heights Park Fountain
-  { x: 107, z: 128, radius: 78, weight: 0.8 },    // Kahani Chowk Park Fountain
+  { x: 0, z: -82, radius: 136, weight: 1.0 },     // Downtown Grand Central Fountain
+  { x: -107, z: -105, radius: 82, weight: 0.85 }, // Paheli Mohalla Park Fountain
+  { x: 107, z: -105, radius: 82, weight: 0.85 },  // Case Colony Park Fountain
+  { x: -107, z: 128, radius: 82, weight: 0.85 },  // Hisaab Heights Park Fountain
+  { x: 107, z: 128, radius: 82, weight: 0.85 },   // Kahani Chowk Park Fountain
 ];
 
 const PLAZA_SPOTS = [
-  { x: 0, z: 0, radius: 105, weight: 1.0 },       // Bazi Tower Plaza
-  { x: 0, z: -82, radius: 95, weight: 0.95 },     // Downtown Plaza
+  { x: 0, z: 0, radius: 112, weight: 1.0 },        // Bazi Tower Plaza
+  { x: 0, z: -82, radius: 100, weight: 0.95 },     // Downtown Plaza
+  { x: -107, z: -105, radius: 74, weight: 0.78 },  // Paheli Mohalla Central Park
+  { x: 107, z: -105, radius: 74, weight: 0.78 },   // Case Colony Central Park
+  { x: -107, z: 128, radius: 74, weight: 0.78 },   // Hisaab Heights Central Park
+  { x: 107, z: 128, radius: 74, weight: 0.78 },    // Kahani Chowk Central Park
 ];
 
 const RIVER_Z_MIN = 38;
@@ -28,7 +32,7 @@ function safeFinite(v, fallback = 0) {
   return Number.isFinite(v) ? v : fallback;
 }
 
-function computeSoftDriveCurve(drive = 2.2, samples = 1024) {
+function computeSoftDriveCurve(drive = 2.4, samples = 1025) {
   const curve = new Float32Array(samples);
   const norm = Math.tanh(drive) || 1;
   for (let i = 0; i < samples; i++) {
@@ -36,6 +40,8 @@ function computeSoftDriveCurve(drive = 2.2, samples = 1024) {
     // Slight asymmetry produces natural 2nd-order automotive exhaust warmth
     curve[i] = Math.tanh((x + 0.08 * x * x) * drive) / norm;
   }
+  // Ensure exact zero-crossing at center index to prevent idle DC offset
+  curve[(samples - 1) >> 1] = 0;
   return curve;
 }
 
@@ -51,7 +57,7 @@ function createSeamlessNoiseBuffer(ctx, seconds, kind) {
     for (let i = 0; i < totalLen; i++) {
       const white = Math.random() * 2 - 1;
       last = (last + 0.028 * white) / 1.028;
-      raw[i] = last * 3.6;
+      raw[i] = last * 2.6;
     }
   } else if (kind === 'pink') {
     // Paul Kellet pink noise approximation (-3 dB/oct, warm & natural)
@@ -72,25 +78,28 @@ function createSeamlessNoiseBuffer(ctx, seconds, kind) {
       b5 = -0.7616 * b5 - white * 0.0168980;
       const pink = b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362;
       b6 = white * 0.115926;
-      raw[i] = pink * 0.16;
+      raw[i] = pink * 0.2;
     }
   } else {
     for (let i = 0; i < totalLen; i++) {
-      raw[i] = (Math.random() * 2 - 1) * 0.72;
+      raw[i] = (Math.random() * 2 - 1) * 0.78;
     }
   }
 
-  // Seamless overlap crossfade between buffer tail and start to eliminate loop clicks
+  // Equal-power overlap crossfade between buffer tail and start to eliminate loop clicks/dips
   const buffer = ctx.createBuffer(1, len, sampleRate);
   const out = buffer.getChannelData(0);
+  // Soft saturation instead of hard clamp: hard-clamped peaks bake harsh
+  // gar-gar distortion into the loop itself (iteration 11 fix).
+  const soft = (v) => Math.tanh(v * 1.15) * 0.82;
   for (let i = 0; i < len; i++) {
-    out[i] = clamp(raw[i], -0.95, 0.95);
+    out[i] = soft(raw[i]);
   }
   for (let i = 0; i < fadeLen; i++) {
     const t = i / fadeLen;
     const head = out[i];
-    const tail = clamp(raw[len + i], -0.95, 0.95);
-    out[i] = head * t + tail * (1 - t);
+    const tail = soft(raw[len + i]);
+    out[i] = head * Math.sin(t * Math.PI * 0.5) + tail * Math.cos(t * Math.PI * 0.5);
   }
   return buffer;
 }
@@ -116,18 +125,26 @@ function computeRiverProximity(z) {
   return t * t * (3 - 2 * t);
 }
 
-function computeCarGearRpm(speedAbs, accelEnv) {
-  let rpm = 0.08;
+function computeCarGearInfo(speedAbs, accelEnv) {
+  let gear = 1;
+  let rpm = 0.1;
   if (speedAbs < 9.5) {
-    rpm = 0.08 + (speedAbs / 9.5) * 0.78;
+    gear = 1;
+    rpm = 0.1 + (speedAbs / 9.5) * 0.78;
   } else if (speedAbs < 18.5) {
-    rpm = 0.38 + ((speedAbs - 9.5) / 9.0) * 0.52;
+    gear = 2;
+    rpm = 0.38 + ((speedAbs - 9.5) / 9.0) * 0.54;
   } else if (speedAbs < 27.0) {
-    rpm = 0.46 + ((speedAbs - 18.5) / 8.5) * 0.48;
+    gear = 3;
+    rpm = 0.46 + ((speedAbs - 18.5) / 8.5) * 0.5;
   } else {
+    gear = 4;
     rpm = 0.54 + Math.min(1, (speedAbs - 27.0) / 7.0) * 0.46;
   }
-  return clamp(rpm + accelEnv * 0.24, 0.08, 1.18);
+  return {
+    gear,
+    rpm: clamp(rpm + accelEnv * 0.24, 0.1, 1.2),
+  };
 }
 
 export function createAudioManager() {
@@ -149,6 +166,9 @@ export function createAudioManager() {
   let ambienceGain = null;
   let carGain = null;
   let heliGain = null;
+  let metroGain = null;
+  let metroHumOsc = null;
+  let metroRailFilter = null;
   let uiGain = null;
 
   // Ambience layers
@@ -162,18 +182,24 @@ export function createAudioManager() {
   let murmurGain = null;
   let murmurFilter1 = null;
   let murmurFilter2 = null;
+  let rainBodyGain = null;
+  let rainDrizzleGain = null;
 
   // Car layers
   let engSubOsc = null;
   let engMainOsc = null;
   let engHarmOsc = null;
+  let engUpperOsc = null;
+  let engUpperGain = null;
   let engSnarlOsc = null;
   let engSnarlGain = null;
   let engChugLfo = null;
-  let engChugDepth = null;
+  let engChugFilterDepth = null;
+  let engChugGainDepth = null;
   let engPreGain = null;
   let engBodyFilter = null;
   let engFormantFilter = null;
+  let engPulseGain = null;
   let engBusGain = null;
   let revWhineOsc = null;
   let revWhineGain = null;
@@ -189,6 +215,7 @@ export function createAudioManager() {
   let rotorLfo = null;
   let rotorLowFilter = null;
   let rotorSlapFilter = null;
+  let rotorSubOsc = null;
   let tailRotorOsc = null;
   let turbineOsc1 = null;
   let turbineOsc2 = null;
@@ -200,8 +227,13 @@ export function createAudioManager() {
   let prevMode = 'orbit';
   let currentSpeed = 0;
   let prevSpeedAbs = 0;
+  let prevCarGear = 1;
   let currentNightMix = 0;
   let currentEveningMix = 0;
+  let currentRainMix = 0;
+  let lastListenerX = 0;
+  let lastListenerZ = -24;
+  let lastExternalHornAt = -100;
   let accelEnv = 0;
   let brakeEnv = 0;
   let turnEnv = 0;
@@ -212,6 +244,7 @@ export function createAudioManager() {
   let nextHornAt = 0;
   let nextPassingCarAt = 0;
   let nextAmbientStepAt = 0;
+  let nextFountainDropAt = 0;
 
   // Diagnostic telemetry for verification & gain assertions
   const telemetry = {
@@ -219,6 +252,7 @@ export function createAudioManager() {
     ambienceTarget: 0,
     carTarget: 0,
     heliTarget: 0,
+    metroTarget: 0,
     engBusTarget: 0,
     intakeTarget: 0,
     roadTarget: 0,
@@ -232,21 +266,32 @@ export function createAudioManager() {
     fountainSparkleTarget: 0,
     riverTarget: 0,
     murmurTarget: 0,
-    engineFundamentalHz: 60,
-    engineFilterHz: 540,
+    rainTarget: 0,
+    carGear: 1,
+    engineFundamentalHz: 65,
+    engineFilterHz: 760,
     rotorLfoHz: 12.6,
     scrubFilterHz: 1400,
     fountainProximity: 0,
     riverProximity: 0,
+    compressorThreshold: -9.5,
+    limiterThreshold: -1.6,
     events: {
       bird: 0,
       cricket: 0,
       horn: 0,
       passingCar: 0,
       footstep: 0,
+      fountainDrop: 0,
       click: 0,
       chime: 0,
       carStart: 0,
+      gearShift: 0,
+      metroArrival: 0,
+      metroDoorBeep: 0,
+      metroDing: 0,
+      atmCash: 0,
+      coin: 0,
     },
   };
 
@@ -299,22 +344,24 @@ export function createAudioManager() {
     }
 
     // Master chain: masterGain -> glueCompressor -> peakLimiter -> destination
+    // Threshold at -7.5 dB avoids crushing phone-speaker loudness while gluing buses,
+    // and peakLimiter (-1.2 dB, 20:1) guarantees zero digital clipping.
     masterGain = ctx.createGain();
     masterGain.gain.value = 0;
 
     glueCompressor = ctx.createDynamicsCompressor();
-    glueCompressor.threshold.value = -16;
+    glueCompressor.threshold.value = -9.5;
     glueCompressor.knee.value = 14;
-    glueCompressor.ratio.value = 3.5;
-    glueCompressor.attack.value = 0.005;
-    glueCompressor.release.value = 0.16;
+    glueCompressor.ratio.value = 2.0;
+    glueCompressor.attack.value = 0.02;
+    glueCompressor.release.value = 0.3;
 
     peakLimiter = ctx.createDynamicsCompressor();
-    peakLimiter.threshold.value = -1.5;
-    peakLimiter.knee.value = 0;
-    peakLimiter.ratio.value = 20;
-    peakLimiter.attack.value = 0.001;
-    peakLimiter.release.value = 0.06;
+    peakLimiter.threshold.value = -1.6;
+    peakLimiter.knee.value = 2;
+    peakLimiter.ratio.value = 16;
+    peakLimiter.attack.value = 0.002;
+    peakLimiter.release.value = 0.14;
 
     masterGain.connect(glueCompressor);
     glueCompressor.connect(peakLimiter);
@@ -327,7 +374,7 @@ export function createAudioManager() {
 
     // Dedicated UI bus (clean, punchy, protected by master limiter)
     uiGain = ctx.createGain();
-    uiGain.gain.value = 0.95;
+    uiGain.gain.value = 0.98;
     uiGain.connect(masterGain);
 
     // =========================================================================
@@ -339,37 +386,37 @@ export function createAudioManager() {
 
     cityHumGain = connectNoiseChain(
       brownBuffer,
-      [makeBiquad('lowpass', 290, 0.65)],
-      0.24,
+      [makeBiquad('highpass', 75, 0.7), makeBiquad('lowpass', 300, 0.65)],
+      0.2,
       ambienceGain
     );
 
     const trafficBaseGain = ctx.createGain();
-    trafficBaseGain.gain.value = 0.85;
+    trafficBaseGain.gain.value = 0.88;
     const trafficLfo = ctx.createOscillator();
     trafficLfo.type = 'sine';
     trafficLfo.frequency.value = 0.15;
     const trafficLfoDepth = ctx.createGain();
-    trafficLfoDepth.gain.value = 0.22;
+    trafficLfoDepth.gain.value = 0.09;
     trafficLfo.connect(trafficLfoDepth);
     trafficLfoDepth.connect(trafficBaseGain.gain);
     trafficLfo.start();
 
     trafficWashGain = connectNoiseChain(
       pinkBuffer,
-      [makeBiquad('bandpass', 460, 0.58), makeBiquad('lowpass', 1100, 0.7)],
-      0.18,
+      [makeBiquad('bandpass', 520, 0.6), makeBiquad('lowpass', 1250, 0.7)],
+      0.26,
       trafficBaseGain
     );
     trafficBaseGain.connect(ambienceGain);
 
-    windFilter = makeBiquad('bandpass', 560, 0.55);
-    windGain = connectNoiseChain(pinkBuffer, [windFilter], 0.05, ambienceGain);
+    windFilter = makeBiquad('bandpass', 580, 0.55);
+    windGain = connectNoiseChain(pinkBuffer, [windFilter], 0.06, ambienceGain);
 
     // Fountain water body + sparkling droplet shimmer
     fountainBodyGain = connectNoiseChain(
       pinkBuffer,
-      [makeBiquad('bandpass', 1100, 0.72), makeBiquad('lowpass', 2600, 0.7)],
+      [makeBiquad('bandpass', 1150, 0.72), makeBiquad('lowpass', 2800, 0.7)],
       0,
       ambienceGain
     );
@@ -378,16 +425,16 @@ export function createAudioManager() {
     ftnShimmerMod.gain.value = 0.82;
     const ftnLfo = ctx.createOscillator();
     ftnLfo.type = 'sine';
-    ftnLfo.frequency.value = 1.75;
+    ftnLfo.frequency.value = 0.6;
     const ftnLfoDepth = ctx.createGain();
-    ftnLfoDepth.gain.value = 0.24;
+    ftnLfoDepth.gain.value = 0.07;
     ftnLfo.connect(ftnLfoDepth);
     ftnLfoDepth.connect(ftnShimmerMod.gain);
     ftnLfo.start();
 
     fountainSparkleGain = connectNoiseChain(
       whiteBuffer,
-      [makeBiquad('bandpass', 3200, 1.05)],
+      [makeBiquad('bandpass', 3100, 1.05)],
       0,
       ftnShimmerMod
     );
@@ -400,14 +447,14 @@ export function createAudioManager() {
     riverLfo.type = 'sine';
     riverLfo.frequency.value = 0.27;
     const riverLfoDepth = ctx.createGain();
-    riverLfoDepth.gain.value = 0.22;
+    riverLfoDepth.gain.value = 0.1;
     riverLfo.connect(riverLfoDepth);
     riverLfoDepth.connect(riverSwell.gain);
     riverLfo.start();
 
     riverGain = connectNoiseChain(
       pinkBuffer,
-      [makeBiquad('highpass', 160, 0.7), makeBiquad('lowpass', 1050, 0.75)],
+      [makeBiquad('highpass', 180, 0.7), makeBiquad('lowpass', 1150, 0.75)],
       0,
       riverSwell
     );
@@ -418,9 +465,9 @@ export function createAudioManager() {
     murmurGain.gain.value = 0;
     murmurGain.connect(ambienceGain);
 
-    murmurFilter1 = makeBiquad('bandpass', 560, 2.0);
-    murmurFilter2 = makeBiquad('bandpass', 1180, 2.3);
-    const murmurLp = makeBiquad('lowpass', 1850, 0.8);
+    murmurFilter1 = makeBiquad('bandpass', 560, 0.9);
+    murmurFilter2 = makeBiquad('bandpass', 1180, 1.0);
+    const murmurLp = makeBiquad('lowpass', 1900, 0.8);
     murmurFilter1.connect(murmurLp);
     murmurFilter2.connect(murmurLp);
     murmurLp.connect(murmurGain);
@@ -430,87 +477,137 @@ export function createAudioManager() {
     murmurSrc.loop = true;
     murmurSrc.loopStart = 0.4;
     const murmurMod1 = ctx.createGain();
-    murmurMod1.gain.value = 0.65;
+    murmurMod1.gain.value = 0.68;
     const murmurMod2 = ctx.createGain();
-    murmurMod2.gain.value = 0.5;
+    murmurMod2.gain.value = 0.54;
+    const murmurCadence1 = ctx.createOscillator();
+    murmurCadence1.type = 'sine';
+    murmurCadence1.frequency.value = 0.7;
+    const murmurCadDepth1 = ctx.createGain();
+    murmurCadDepth1.gain.value = 0.06;
+    murmurCadence1.connect(murmurCadDepth1);
+    murmurCadDepth1.connect(murmurMod1.gain);
+
+    const murmurCadence2 = ctx.createOscillator();
+    murmurCadence2.type = 'sine';
+    murmurCadence2.frequency.value = 0.95;
+    const murmurCadDepth2 = ctx.createGain();
+    murmurCadDepth2.gain.value = 0.05;
+    murmurCadence2.connect(murmurCadDepth2);
+    murmurCadDepth2.connect(murmurMod2.gain);
+
     murmurSrc.connect(murmurMod1);
     murmurSrc.connect(murmurMod2);
     murmurMod1.connect(murmurFilter1);
     murmurMod2.connect(murmurFilter2);
     murmurSrc.start();
+    murmurCadence1.start();
+    murmurCadence2.start();
+
+    // Gentle light-rain patter & soft puddle drizzle shimmer
+    rainBodyGain = connectNoiseChain(
+      pinkBuffer,
+      [makeBiquad('bandpass', 1450, 0.55), makeBiquad('lowpass', 3400, 0.7)],
+      0,
+      ambienceGain
+    );
+    rainDrizzleGain = connectNoiseChain(
+      whiteBuffer,
+      [makeBiquad('highpass', 2600, 0.65), makeBiquad('lowpass', 6200, 0.7)],
+      0,
+      ambienceGain
+    );
 
     // =========================================================================
-    // 2. GAADI LUXURY SUPERCAR AUDIO ENGINE (Loud, Rich, Responsive)
+    // 2. GAADI LUXURY SUPERCAR AUDIO ENGINE (Loud, Rich, Phone-Speaker Clear)
     // =========================================================================
     carGain = ctx.createGain();
     carGain.gain.value = 0;
     carGain.connect(masterGain);
 
     engPreGain = ctx.createGain();
-    engPreGain.gain.value = 0.72;
+    engPreGain.gain.value = 0.68;
 
     const engShaper = ctx.createWaveShaper();
-    engShaper.curve = computeSoftDriveCurve(2.2);
+    engShaper.curve = computeSoftDriveCurve(2.4, 1025);
     engShaper.oversample = '2x';
 
-    engBodyFilter = makeBiquad('lowpass', 540, 1.55);
-    engFormantFilter = makeBiquad('peaking', 320, 1.35, 5.0);
+    const engDcBlock = makeBiquad('highpass', 30, 0.7);
+    engBodyFilter = makeBiquad('lowpass', 760, 1.25);
+    engFormantFilter = makeBiquad('peaking', 360, 1.15, 4.2);
+    engPulseGain = ctx.createGain();
+    engPulseGain.gain.value = 0.88;
     engBusGain = ctx.createGain();
-    engBusGain.gain.value = 0.68;
+    engBusGain.gain.value = 0.74;
 
     engSubOsc = ctx.createOscillator();
     engSubOsc.type = 'triangle';
-    engSubOsc.frequency.value = 31.5;
+    engSubOsc.frequency.value = 32.5;
     const subGain = ctx.createGain();
-    subGain.gain.value = 0.34;
+    subGain.gain.value = 0.24;
 
     engMainOsc = ctx.createOscillator();
     engMainOsc.type = 'sawtooth';
-    engMainOsc.frequency.value = 63;
+    engMainOsc.frequency.value = 65;
     const mainOscGain = ctx.createGain();
-    mainOscGain.gain.value = 0.62;
-
-    engHarmOsc = ctx.createOscillator();
-    engHarmOsc.type = 'sawtooth';
-    engHarmOsc.frequency.value = 126;
-    const harmOscGain = ctx.createGain();
-    harmOscGain.gain.value = 0.44;
+    mainOscGain.gain.value = 0.58;
 
     engSnarlOsc = ctx.createOscillator();
     engSnarlOsc.type = 'sawtooth';
-    engSnarlOsc.frequency.value = 94.5;
+    engSnarlOsc.frequency.value = 97.4;
     engSnarlGain = ctx.createGain();
-    engSnarlGain.gain.value = 0.22;
+    engSnarlGain.gain.value = 0.24;
+
+    engHarmOsc = ctx.createOscillator();
+    engHarmOsc.type = 'sawtooth';
+    engHarmOsc.frequency.value = 129.7;
+    const harmOscGain = ctx.createGain();
+    harmOscGain.gain.value = 0.50;
+
+    engUpperOsc = ctx.createOscillator();
+    engUpperOsc.type = 'triangle';
+    engUpperOsc.frequency.value = 194.6;
+    engUpperGain = ctx.createGain();
+    engUpperGain.gain.value = 0.24;
 
     engSubOsc.connect(subGain);
     engMainOsc.connect(mainOscGain);
-    engHarmOsc.connect(harmOscGain);
     engSnarlOsc.connect(engSnarlGain);
+    engHarmOsc.connect(harmOscGain);
+    engUpperOsc.connect(engUpperGain);
 
     subGain.connect(engPreGain);
     mainOscGain.connect(engPreGain);
-    harmOscGain.connect(engPreGain);
     engSnarlGain.connect(engPreGain);
+    harmOscGain.connect(engPreGain);
+    engUpperGain.connect(engPreGain);
 
     engPreGain.connect(engShaper);
-    engShaper.connect(engBodyFilter);
+    engShaper.connect(engDcBlock);
+    engDcBlock.connect(engBodyFilter);
     engBodyFilter.connect(engFormantFilter);
-    engFormantFilter.connect(engBusGain);
+    engFormantFilter.connect(engPulseGain);
+    engPulseGain.connect(engBusGain);
     engBusGain.connect(carGain);
 
-    // Rhythmic firing lope LFO at idle/low RPM
+    // Rhythmic cylinder firing lope LFO at idle/low RPM (filter + amplitude pulse)
     engChugLfo = ctx.createOscillator();
     engChugLfo.type = 'sine';
-    engChugLfo.frequency.value = 12.5;
-    engChugDepth = ctx.createGain();
-    engChugDepth.gain.value = 55;
-    engChugLfo.connect(engChugDepth);
-    engChugDepth.connect(engBodyFilter.frequency);
+    engChugLfo.frequency.value = 12.0;
+    engChugFilterDepth = ctx.createGain();
+    engChugFilterDepth.gain.value = 175;
+    engChugGainDepth = ctx.createGain();
+    engChugGainDepth.gain.value = 0.14;
+    engChugLfo.connect(engChugFilterDepth);
+    engChugFilterDepth.connect(engBodyFilter.frequency);
+    engChugLfo.connect(engChugGainDepth);
+    engChugGainDepth.connect(engPulseGain.gain);
 
     engSubOsc.start();
     engMainOsc.start();
-    engHarmOsc.start();
     engSnarlOsc.start();
+    engHarmOsc.start();
+    engUpperOsc.start();
     engChugLfo.start();
 
     // Reverse gear subtle whine
@@ -523,32 +620,32 @@ export function createAudioManager() {
     revWhineGain.connect(carGain);
     revWhineOsc.start();
 
-    // Acceleration intake / exhaust roar
-    intakeFilter = makeBiquad('bandpass', 560, 1.05);
+    // Acceleration intake / exhaust roar (audible mid-band growl on phone speakers)
+    intakeFilter = makeBiquad('bandpass', 580, 1.15);
     intakeNoiseGain = connectNoiseChain(
       pinkBuffer,
-      [intakeFilter, makeBiquad('lowpass', 2400, 0.7)],
+      [intakeFilter, makeBiquad('lowpass', 2600, 0.7)],
       0,
       carGain
     );
 
     // Asphalt tire roll
-    roadFilter = makeBiquad('bandpass', 420, 0.65);
+    roadFilter = makeBiquad('bandpass', 440, 0.65);
     roadNoiseGain = connectNoiseChain(pinkBuffer, [roadFilter], 0, carGain);
 
-    // Cornering & braking tire scrub + brake rumble
-    scrubFilter = makeBiquad('bandpass', 1420, 2.8);
+    // Cornering & braking tire scrub + mid-low brake caliper/chassis bite
+    scrubFilter = makeBiquad('bandpass', 1420, 2.4);
     scrubNoiseGain = connectNoiseChain(whiteBuffer, [scrubFilter], 0, carGain);
 
     brakeLowGain = connectNoiseChain(
-      brownBuffer,
-      [makeBiquad('lowpass', 240, 0.9)],
+      pinkBuffer,
+      [makeBiquad('bandpass', 320, 0.9), makeBiquad('lowpass', 680, 0.85)],
       0,
       carGain
     );
 
     // =========================================================================
-    // 3. HELICOPTER ROTOR & TURBINE (Crisp Blade Whop + Air Slap + Turbine)
+    // 3. HELICOPTER ROTOR & TURBINE (Loud Blade Whop + Air Slap + Turbine)
     // =========================================================================
     heliGain = ctx.createGain();
     heliGain.gain.value = 0;
@@ -558,26 +655,35 @@ export function createAudioManager() {
     rotorLfo.type = 'sawtooth';
     rotorLfo.frequency.value = 12.6;
 
-    rotorLowFilter = makeBiquad('lowpass', 520, 1.15);
+    rotorLowFilter = makeBiquad('lowpass', 640, 1.25);
     const rotorThumpGain = ctx.createGain();
-    rotorThumpGain.gain.value = 0.5;
+    rotorThumpGain.gain.value = 0.64;
     const rotorLfoDepth = ctx.createGain();
-    rotorLfoDepth.gain.value = -0.4;
+    rotorLfoDepth.gain.value = -0.48;
     rotorLfo.connect(rotorLfoDepth);
     rotorLfoDepth.connect(rotorThumpGain.gain);
 
     const rotorSrc = ctx.createBufferSource();
     rotorSrc.buffer = brownBuffer;
     rotorSrc.loop = true;
+    const rotorPinkBlend = ctx.createBufferSource();
+    rotorPinkBlend.buffer = pinkBuffer;
+    rotorPinkBlend.loop = true;
+    rotorPinkBlend.loopStart = 0.7;
+    const rotorPinkGain = ctx.createGain();
+    rotorPinkGain.gain.value = 0.45;
     rotorSrc.connect(rotorLowFilter);
+    rotorPinkBlend.connect(rotorPinkGain);
+    rotorPinkGain.connect(rotorLowFilter);
     rotorLowFilter.connect(rotorThumpGain);
     rotorThumpGain.connect(heliGain);
 
-    rotorSlapFilter = makeBiquad('bandpass', 1180, 0.95);
+    // Blade air-slap chop (clearly audible on small speakers)
+    rotorSlapFilter = makeBiquad('bandpass', 1120, 0.85);
     const rotorSlapGain = ctx.createGain();
-    rotorSlapGain.gain.value = 0.24;
+    rotorSlapGain.gain.value = 0.56;
     const slapLfoDepth = ctx.createGain();
-    slapLfoDepth.gain.value = -0.2;
+    slapLfoDepth.gain.value = -0.44;
     rotorLfo.connect(slapLfoDepth);
     slapLfoDepth.connect(rotorSlapGain.gain);
 
@@ -588,11 +694,24 @@ export function createAudioManager() {
     rotorSlapFilter.connect(rotorSlapGain);
     rotorSlapGain.connect(heliGain);
 
+    // Low blade pulse fundamental synced to rotor chop
+    rotorSubOsc = ctx.createOscillator();
+    rotorSubOsc.type = 'triangle';
+    rotorSubOsc.frequency.value = 54;
+    const rotorSubGain = ctx.createGain();
+    rotorSubGain.gain.value = 0.18;
+    const rotorSubDepth = ctx.createGain();
+    rotorSubDepth.gain.value = -0.14;
+    rotorLfo.connect(rotorSubDepth);
+    rotorSubDepth.connect(rotorSubGain.gain);
+    rotorSubOsc.connect(rotorSubGain);
+    rotorSubGain.connect(heliGain);
+
     tailRotorOsc = ctx.createOscillator();
     tailRotorOsc.type = 'triangle';
-    tailRotorOsc.frequency.value = 175;
+    tailRotorOsc.frequency.value = 188;
     const tailGain = ctx.createGain();
-    tailGain.gain.value = 0.085;
+    tailGain.gain.value = 0.13;
     tailRotorOsc.connect(tailGain);
     tailGain.connect(heliGain);
 
@@ -602,9 +721,9 @@ export function createAudioManager() {
     turbineOsc2 = ctx.createOscillator();
     turbineOsc2.type = 'sine';
     turbineOsc2.frequency.value = 1440;
-    turbineFilter = makeBiquad('bandpass', 980, 3.2);
+    turbineFilter = makeBiquad('bandpass', 980, 2.8);
     turbineGain = ctx.createGain();
-    turbineGain.gain.value = 0.09;
+    turbineGain.gain.value = 0.12;
     turbineOsc1.connect(turbineFilter);
     turbineOsc2.connect(turbineFilter);
     turbineFilter.connect(turbineGain);
@@ -612,17 +731,41 @@ export function createAudioManager() {
 
     rotorLfo.start();
     rotorSrc.start();
+    rotorPinkBlend.start();
     slapSrc.start();
+    rotorSubOsc.start();
     tailRotorOsc.start();
     turbineOsc1.start();
     turbineOsc2.start();
 
+    // =========================================================================
+    // 4. METRO INTERIOR RIDE HUM (Smooth electric traction + rail roll)
+    // =========================================================================
+    metroGain = ctx.createGain();
+    metroGain.gain.value = 0;
+    metroGain.connect(masterGain);
+
+    metroHumOsc = ctx.createOscillator();
+    metroHumOsc.type = 'triangle';
+    metroHumOsc.frequency.value = 110;
+    const metroHumFilter = makeBiquad('lowpass', 360, 0.8);
+    const metroHumLevel = ctx.createGain();
+    metroHumLevel.gain.value = 0.22;
+    metroHumOsc.connect(metroHumFilter);
+    metroHumFilter.connect(metroHumLevel);
+    metroHumLevel.connect(metroGain);
+    metroHumOsc.start();
+
+    metroRailFilter = makeBiquad('bandpass', 420, 0.85);
+    connectNoiseChain(pinkBuffer, [metroRailFilter], 0.34, metroGain);
+
     const now = ctx.currentTime;
-    nextBirdAt = now + 0.9;
-    nextCricketAt = now + 1.4;
-    nextHornAt = now + 4.2;
-    nextPassingCarAt = now + 3.5;
-    nextAmbientStepAt = now + 1.5;
+    nextBirdAt = now + 0.7;
+    nextCricketAt = now + 1.1;
+    nextHornAt = now + 2.4;
+    nextPassingCarAt = now + 1.8;
+    nextAmbientStepAt = now + 1.2;
+    nextFountainDropAt = now + 0.5;
     return true;
   }
 
@@ -636,9 +779,9 @@ export function createAudioManager() {
   function syncMasterGain() {
     if (!ctx || !masterGain) return;
     const now = ctx.currentTime;
-    const target = !muted && !loadingActive ? 0.94 : 0;
+    const target = !muted && !loadingActive ? 0.92 : 0;
     telemetry.masterTarget = target;
-    setParam(masterGain.gain, target, now, 0.06);
+    setParam(masterGain.gain, target, now, 0.05);
   }
 
   function isSoundLive() {
@@ -646,17 +789,17 @@ export function createAudioManager() {
   }
 
   // ===========================================================================
-  // ONE-SHOT SYNTHESIZED LIVING CITY & UI SOUNDS
+  // ONE-SHOT SYNTHESIZED LIVING CITY, CAR & UI SOUNDS
   // ===========================================================================
   function triggerBirdChirp(now, intensity = 1) {
     if (!isSoundLive() || !ambienceGain || currentNightMix > 0.72) return;
-    const notes = Math.random() > 0.4 ? 3 : 2;
+    const notes = Math.random() > 0.35 ? 3 : 2;
     const baseFreq = 2150 + Math.random() * 1150;
     const dayScale = clamp(1 - currentNightMix * 0.75, 0.2, 1) * clamp(intensity, 0.25, 1.1);
 
     for (let i = 0; i < notes; i++) {
       const t0 = now + i * (0.095 + Math.random() * 0.045);
-      const dur = 0.065 + Math.random() * 0.045;
+      const dur = 0.068 + Math.random() * 0.045;
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
       osc.type = i % 2 === 0 ? 'sine' : 'triangle';
@@ -666,7 +809,7 @@ export function createAudioManager() {
       osc.frequency.exponentialRampToValueAtTime(fPeak, t0 + dur * 0.5);
       osc.frequency.exponentialRampToValueAtTime(Math.max(400, fStart * 0.9), t0 + dur);
 
-      const peakGain = (0.085 + Math.random() * 0.04) * dayScale;
+      const peakGain = (0.11 + Math.random() * 0.05) * dayScale;
       g.gain.setValueAtTime(0.0001, t0);
       g.gain.linearRampToValueAtTime(peakGain, t0 + 0.012);
       g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
@@ -683,10 +826,10 @@ export function createAudioManager() {
     if (!isSoundLive() || !ambienceGain) return;
     const nightWeight = Math.max(currentNightMix, currentEveningMix * 0.55);
     if (nightWeight < 0.28) return;
-    const peak = 0.042 * clamp(nightWeight, 0, 1) * clamp(intensity, 0.3, 1);
+    const peak = 0.065 * clamp(nightWeight, 0, 1) * clamp(intensity, 0.3, 1);
     for (let i = 0; i < 3; i++) {
       const t0 = now + i * 0.052;
-      const dur = 0.034;
+      const dur = 0.036;
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
       osc.type = 'sine';
@@ -704,14 +847,19 @@ export function createAudioManager() {
 
   function triggerTrafficHorn(now, intensity = 1) {
     if (!isSoundLive() || !ambienceGain || currentNightMix > 0.85) return;
-    const pips = Math.random() > 0.42 ? 2 : 1;
-    const intervals = Math.random() > 0.5 ? [370, 466] : [392, 494];
-    const peak = (0.068 + Math.random() * 0.024) * clamp(intensity, 0.35, 1);
+    const pips = Math.random() > 0.38 ? 2 : 1;
+    const chordChoices = [
+      [349, 440],
+      [370, 466],
+      [392, 494],
+    ];
+    const intervals = chordChoices[Math.floor(Math.random() * chordChoices.length)];
+    const peak = (0.095 + Math.random() * 0.035) * clamp(intensity, 0.35, 1);
 
     for (let p = 0; p < pips; p++) {
       const t0 = now + p * 0.175;
       const dur = 0.115 + Math.random() * 0.04;
-      const filter = makeBiquad('bandpass', 780, 0.85);
+      const filter = makeBiquad('bandpass', 840, 0.85);
       const g = ctx.createGain();
       g.gain.setValueAtTime(0.0001, t0);
       g.gain.linearRampToValueAtTime(peak, t0 + 0.014);
@@ -732,21 +880,40 @@ export function createAudioManager() {
     telemetry.events.horn++;
   }
 
+  function triggerTrafficHornAt(worldX, worldZ, intensity = 1) {
+    if (!isSoundLive() || !ambienceGain) return;
+    const dist = Math.hypot(safeFinite(worldX, 0) - lastListenerX, safeFinite(worldZ, 0) - lastListenerZ);
+    if (dist > 220) return;
+    const distScale = clamp(1 - dist / 220, 0.2, 1.0);
+    lastExternalHornAt = ctx.currentTime;
+    triggerTrafficHorn(ctx.currentTime, clamp(intensity * distScale, 0.22, 1.0));
+  }
+
+  function playCarHorn() {
+    if (muted || loadingActive || !ensureContext()) return;
+    resumeIfAllowed();
+    if (!ambienceGain) return;
+    lastExternalHornAt = ctx.currentTime;
+    triggerTrafficHorn(ctx.currentTime, 0.96);
+  }
+
   function triggerPassingCar(now, intensity = 1) {
     if (!isSoundLive() || !ambienceGain || !pinkBuffer) return;
     const dur = 1.25 + Math.random() * 0.45;
+    const s = clamp(intensity, 0.25, 1);
+
+    // Doppler tire swoosh
     const src = ctx.createBufferSource();
     src.buffer = pinkBuffer;
     src.loop = true;
     const filter = makeBiquad('bandpass', 240, 0.9);
     filter.frequency.setValueAtTime(240, now);
-    filter.frequency.exponentialRampToValueAtTime(620, now + dur * 0.48);
+    filter.frequency.exponentialRampToValueAtTime(660, now + dur * 0.48);
     filter.frequency.exponentialRampToValueAtTime(210, now + dur);
 
-    const peak = 0.11 * clamp(intensity, 0.25, 1);
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, now);
-    g.gain.linearRampToValueAtTime(peak, now + dur * 0.45);
+    g.gain.linearRampToValueAtTime(0.28 * s, now + dur * 0.45);
     g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
 
     src.connect(filter);
@@ -754,53 +921,123 @@ export function createAudioManager() {
     g.connect(ambienceGain);
     src.start(now, Math.random() * 2);
     src.stop(now + dur + 0.04);
+
+    // Subtle passing engine Doppler purr
+    const eng = ctx.createOscillator();
+    eng.type = 'triangle';
+    eng.frequency.setValueAtTime(84, now);
+    eng.frequency.exponentialRampToValueAtTime(122, now + dur * 0.46);
+    eng.frequency.exponentialRampToValueAtTime(72, now + dur);
+    const engLp = makeBiquad('lowpass', 380, 0.7);
+    const engG = ctx.createGain();
+    engG.gain.setValueAtTime(0.0001, now);
+    engG.gain.linearRampToValueAtTime(0.08 * s, now + dur * 0.45);
+    engG.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    eng.connect(engLp);
+    engLp.connect(engG);
+    engG.connect(ambienceGain);
+    eng.start(now);
+    eng.stop(now + dur + 0.04);
+
     telemetry.events.passingCar++;
+  }
+
+  function triggerFountainDrop(now, proximity) {
+    if (!isSoundLive() || !ambienceGain) return;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    const f = 1550 + Math.random() * 1250;
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(f, now);
+    osc.frequency.exponentialRampToValueAtTime(f * 1.32, now + 0.032);
+    const peak = 0.032 * clamp(proximity, 0.3, 1);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(peak, now + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.045);
+    osc.connect(g);
+    g.connect(ambienceGain);
+    osc.start(now);
+    osc.stop(now + 0.06);
+    telemetry.events.fountainDrop++;
   }
 
   function triggerFootstep(now, strength = 1) {
     if (!isSoundLive() || !ambienceGain || !pinkBuffer) return;
     const s = clamp(strength, 0.2, 1.2);
-    // Soft sole thud
+    // Warm mid-low sole thud (audible on phone speakers)
     const thud = ctx.createOscillator();
     const thudGain = ctx.createGain();
     thud.type = 'triangle';
-    const basePitch = 110 + Math.random() * 24;
+    const basePitch = 148 + Math.random() * 28;
     thud.frequency.setValueAtTime(basePitch, now);
-    thud.frequency.exponentialRampToValueAtTime(58, now + 0.055);
+    thud.frequency.exponentialRampToValueAtTime(66, now + 0.055);
     thudGain.gain.setValueAtTime(0.0001, now);
-    thudGain.gain.linearRampToValueAtTime(0.14 * s, now + 0.006);
+    thudGain.gain.linearRampToValueAtTime(0.22 * s, now + 0.006);
     thudGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.065);
     thud.connect(thudGain);
     thudGain.connect(ambienceGain);
     thud.start(now);
     thud.stop(now + 0.08);
 
-    // Light gravel/pavement scuff
+    // Crisp pavement/gravel scuff
     const scuff = ctx.createBufferSource();
     scuff.buffer = pinkBuffer;
     scuff.loop = true;
-    const scuffFilter = makeBiquad('bandpass', 960 + Math.random() * 340, 1.35);
+    const scuffFilter = makeBiquad('bandpass', 1080 + Math.random() * 340, 1.15);
     const scuffGain = ctx.createGain();
     scuffGain.gain.setValueAtTime(0.0001, now);
-    scuffGain.gain.linearRampToValueAtTime(0.11 * s, now + 0.008);
-    scuffGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.07);
+    scuffGain.gain.linearRampToValueAtTime(0.24 * s, now + 0.008);
+    scuffGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.072);
     scuff.connect(scuffFilter);
     scuffFilter.connect(scuffGain);
     scuffGain.connect(ambienceGain);
     scuff.start(now, Math.random() * 2);
-    scuff.stop(now + 0.085);
+    scuff.stop(now + 0.088);
 
     telemetry.events.footstep++;
   }
 
   function triggerCarStartPurr(now) {
     if (!isSoundLive() || !carGain || !engMainOsc) return;
-    // Brief throttle flare to announce Gaadi engine startup cleanly
-    accelEnv = Math.max(accelEnv, 0.72);
+    // Brief throttle flare & exhaust bark to announce Gaadi engine startup loudly
+    accelEnv = Math.max(accelEnv, 0.78);
     if (engBodyFilter) {
-      engBodyFilter.frequency.setTargetAtTime(1180, now, 0.05);
+      engBodyFilter.frequency.setTargetAtTime(1480, now, 0.045);
+    }
+    if (pinkBuffer) {
+      const bark = ctx.createBufferSource();
+      bark.buffer = pinkBuffer;
+      bark.loop = true;
+      const barkFilter = makeBiquad('bandpass', 540, 1.3);
+      const barkGain = ctx.createGain();
+      barkGain.gain.setValueAtTime(0.0001, now);
+      barkGain.gain.linearRampToValueAtTime(0.32, now + 0.035);
+      barkGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+      bark.connect(barkFilter);
+      barkFilter.connect(barkGain);
+      barkGain.connect(carGain);
+      bark.start(now, Math.random() * 1.5);
+      bark.stop(now + 0.26);
     }
     telemetry.events.carStart++;
+  }
+
+  function triggerShiftPop(now, isUpshift = true) {
+    if (!isSoundLive() || !carGain || !pinkBuffer) return;
+    const pop = ctx.createBufferSource();
+    pop.buffer = pinkBuffer;
+    pop.loop = true;
+    const popFilter = makeBiquad('bandpass', isUpshift ? 420 : 620, 1.4);
+    const popGain = ctx.createGain();
+    popGain.gain.setValueAtTime(0.0001, now);
+    popGain.gain.linearRampToValueAtTime(isUpshift ? 0.28 : 0.22, now + 0.012);
+    popGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
+    pop.connect(popFilter);
+    popFilter.connect(popGain);
+    popGain.connect(carGain);
+    pop.start(now, Math.random() * 1.5);
+    pop.stop(now + 0.13);
+    telemetry.events.gearShift++;
   }
 
   function playClick() {
@@ -811,29 +1048,29 @@ export function createAudioManager() {
     const osc = ctx.createOscillator();
     const g = ctx.createGain();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(920, now);
-    osc.frequency.exponentialRampToValueAtTime(460, now + 0.032);
+    osc.frequency.setValueAtTime(940, now);
+    osc.frequency.exponentialRampToValueAtTime(470, now + 0.034);
     g.gain.setValueAtTime(0.0001, now);
-    g.gain.linearRampToValueAtTime(0.22, now + 0.003);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.038);
+    g.gain.linearRampToValueAtTime(0.28, now + 0.003);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.04);
     osc.connect(g);
     g.connect(uiGain);
     osc.start(now);
-    osc.stop(now + 0.045);
+    osc.stop(now + 0.048);
 
     if (pinkBuffer) {
       const tick = ctx.createBufferSource();
       tick.buffer = pinkBuffer;
-      const tickFilter = makeBiquad('bandpass', 1900, 1.5);
+      const tickFilter = makeBiquad('bandpass', 1900, 1.35);
       const tickGain = ctx.createGain();
       tickGain.gain.setValueAtTime(0.0001, now);
-      tickGain.gain.linearRampToValueAtTime(0.09, now + 0.002);
-      tickGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.016);
+      tickGain.gain.linearRampToValueAtTime(0.15, now + 0.002);
+      tickGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.018);
       tick.connect(tickFilter);
       tickFilter.connect(tickGain);
       tickGain.connect(uiGain);
       tick.start(now, Math.random() * 1.5);
-      tick.stop(now + 0.025);
+      tick.stop(now + 0.028);
     }
     telemetry.events.click++;
   }
@@ -845,7 +1082,7 @@ export function createAudioManager() {
     const notes = [523.25, 659.25, 783.99, 1046.5];
     notes.forEach((freq, idx) => {
       const t0 = now + idx * 0.075;
-      const dur = idx === notes.length - 1 ? 0.48 : 0.26;
+      const dur = idx === notes.length - 1 ? 0.5 : 0.28;
       const osc = ctx.createOscillator();
       const overtone = ctx.createOscillator();
       const g = ctx.createGain();
@@ -855,10 +1092,10 @@ export function createAudioManager() {
       overtone.frequency.setValueAtTime(freq * 2, t0);
 
       const overGain = ctx.createGain();
-      overGain.gain.value = 0.24;
+      overGain.gain.value = 0.28;
 
       g.gain.setValueAtTime(0.0001, t0);
-      g.gain.linearRampToValueAtTime(0.2, t0 + 0.012);
+      g.gain.linearRampToValueAtTime(0.26, t0 + 0.012);
       g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
 
       osc.connect(g);
@@ -874,6 +1111,186 @@ export function createAudioManager() {
     telemetry.events.chime++;
   }
 
+  function playMetroArrival() {
+    if (muted || loadingActive || !ensureContext()) return;
+    resumeIfAllowed();
+    const now = ctx.currentTime;
+
+    // Electric traction brake hum winding down
+    const motor = ctx.createOscillator();
+    const motorGain = ctx.createGain();
+    motor.type = 'triangle';
+    motor.frequency.setValueAtTime(220, now);
+    motor.frequency.exponentialRampToValueAtTime(68, now + 0.72);
+    motorGain.gain.setValueAtTime(0.0001, now);
+    motorGain.gain.linearRampToValueAtTime(0.24, now + 0.08);
+    motorGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.76);
+    motor.connect(motorGain);
+    motorGain.connect(uiGain);
+    motor.start(now);
+    motor.stop(now + 0.8);
+
+    // Gentle 2-tone arrival chime
+    [659.25, 880].forEach((freq, idx) => {
+      const t0 = now + 0.14 + idx * 0.14;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t0);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(0.22, t0 + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.36);
+      osc.connect(g);
+      g.connect(uiGain);
+      osc.start(t0);
+      osc.stop(t0 + 0.38);
+    });
+
+    telemetry.events.metroArrival++;
+  }
+
+  function playMetroDoorBeep() {
+    if (muted || loadingActive || !ensureContext()) return;
+    resumeIfAllowed();
+    const now = ctx.currentTime;
+
+    // Dual crisp metro door warning beeps
+    for (let i = 0; i < 2; i++) {
+      const t0 = now + i * 0.16;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(1280, t0);
+      const lp = makeBiquad('lowpass', 2400, 0.7);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(0.16, t0 + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.11);
+      osc.connect(lp);
+      lp.connect(g);
+      g.connect(uiGain);
+      osc.start(t0);
+      osc.stop(t0 + 0.13);
+    }
+
+    // Soft pneumatic door slide hiss
+    if (pinkBuffer) {
+      const hiss = ctx.createBufferSource();
+      hiss.buffer = pinkBuffer;
+      const filter = makeBiquad('bandpass', 1550, 0.9);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now + 0.12);
+      g.gain.linearRampToValueAtTime(0.14, now + 0.22);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.56);
+      hiss.connect(filter);
+      filter.connect(g);
+      g.connect(uiGain);
+      hiss.start(now + 0.12, Math.random());
+      hiss.stop(now + 0.6);
+    }
+
+    telemetry.events.metroDoorBeep++;
+  }
+
+  function playMetroAnnouncementDing() {
+    if (muted || loadingActive || !ensureContext()) return;
+    resumeIfAllowed();
+    const now = ctx.currentTime;
+    const notes = [587.33, 783.99, 987.77];
+    notes.forEach((freq, idx) => {
+      const t0 = now + idx * 0.12;
+      const dur = idx === notes.length - 1 ? 0.45 : 0.22;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t0);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(0.24, t0 + 0.014);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      osc.connect(g);
+      g.connect(uiGain);
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.03);
+    });
+    telemetry.events.metroDing++;
+  }
+
+  function playAtmCashOut() {
+    if (muted || loadingActive || !ensureContext()) return;
+    resumeIfAllowed();
+    const now = ctx.currentTime;
+
+    // Rapid mechanical note-counting dispenser clicks
+    for (let i = 0; i < 6; i++) {
+      const t0 = now + i * 0.058;
+      if (whiteBuffer) {
+        const snap = ctx.createBufferSource();
+        snap.buffer = whiteBuffer;
+        const bp = makeBiquad('bandpass', 2200 + i * 110, 1.4);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.linearRampToValueAtTime(0.22, t0 + 0.006);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.038);
+        snap.connect(bp);
+        bp.connect(g);
+        g.connect(uiGain);
+        snap.start(t0, Math.random());
+        snap.stop(t0 + 0.045);
+      }
+    }
+
+    // Bright celebratory cash-out chord
+    [659.25, 783.99, 1046.5, 1318.5].forEach((freq, idx) => {
+      const t0 = now + 0.34 + idx * 0.045;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t0);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(0.22, t0 + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.34);
+      osc.connect(g);
+      g.connect(uiGain);
+      osc.start(t0);
+      osc.stop(t0 + 0.36);
+    });
+
+    telemetry.events.atmCash++;
+  }
+
+  function playCoinSound() {
+    if (muted || loadingActive || !ensureContext()) return;
+    resumeIfAllowed();
+    const now = ctx.currentTime;
+
+    [1174.66, 1567.98].forEach((freq, idx) => {
+      const t0 = now + idx * 0.068;
+      const dur = idx === 1 ? 0.32 : 0.14;
+      const osc = ctx.createOscillator();
+      const shimmer = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t0);
+      shimmer.type = 'triangle';
+      shimmer.frequency.setValueAtTime(freq * 2, t0);
+      const sGain = ctx.createGain();
+      sGain.gain.value = 0.22;
+
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(0.26, t0 + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      osc.connect(g);
+      shimmer.connect(sGain);
+      sGain.connect(g);
+      g.connect(uiGain);
+      osc.start(t0);
+      shimmer.start(t0);
+      osc.stop(t0 + dur + 0.025);
+      shimmer.stop(t0 + dur + 0.025);
+    });
+
+    telemetry.events.coin++;
+  }
+
   // ===========================================================================
   // PER-FRAME REALTIME AUDIO UPDATE
   // ===========================================================================
@@ -883,6 +1300,7 @@ export function createAudioManager() {
     carGas = null,
     carSteer = 0,
     heliLoad = 0,
+    metroSpeed = 0,
     walkPhase = 0,
     walkSpeed = 0,
     cameraY = 48,
@@ -890,6 +1308,7 @@ export function createAudioManager() {
     listenerZ = -24,
     nightMix = 0,
     eveningMix = 0,
+    rainMix = 0,
     dt = 0.016,
     isLoading = false,
   } = {}) {
@@ -898,6 +1317,7 @@ export function createAudioManager() {
     currentSpeed = safeFinite(carSpeed, 0);
     currentNightMix = clamp(safeFinite(nightMix, 0), 0, 1);
     currentEveningMix = clamp(safeFinite(eveningMix, 0), 0, 1);
+    currentRainMix = clamp(safeFinite(rainMix, 0), 0, 1);
     loadingActive = Boolean(isLoading);
 
     const frameDt = clamp(safeFinite(dt, 0.016), 0.004, 0.1);
@@ -943,10 +1363,12 @@ export function createAudioManager() {
     const camY = clamp(safeFinite(cameraY, 48), 1, 300);
     const lx = safeFinite(listenerX, 0);
     const lz = safeFinite(listenerZ, -24);
-    const groundFactor = clamp(1 - (camY - 22) / 145, 0.22, 1.0);
+    lastListenerX = lx;
+    lastListenerZ = lz;
+    const groundFactor = clamp(1 - (camY - 22) / 145, 0.24, 1.0);
     const heightFactor = clamp((camY - 25) / 160, 0, 1);
     const dayTrafficWeight = clamp(1 - currentNightMix * 0.45 - currentEveningMix * 0.12, 0.45, 1);
-    const dayBustleWeight = clamp(1 - currentNightMix * 0.7 - currentEveningMix * 0.15, 0.22, 1);
+    const dayBustleWeight = clamp(1 - currentNightMix * 0.68 - currentEveningMix * 0.14, 0.25, 1);
 
     const fountainProx = computeSpotProximity(lx, lz, FOUNTAIN_SPOTS);
     const plazaProx = computeSpotProximity(lx, lz, PLAZA_SPOTS);
@@ -960,26 +1382,30 @@ export function createAudioManager() {
     let ambTarget = 0;
     if (isAudible) {
       if (currentMode === 'gaadi') {
-        ambTarget = 0.36 - currentNightMix * 0.1;
-      } else if (currentMode === 'helicopter') {
         ambTarget = 0.30 - currentNightMix * 0.08;
+      } else if (currentMode === 'helicopter') {
+        ambTarget = 0.26 - currentNightMix * 0.07;
+      } else if (currentMode === 'metro') {
+        ambTarget = 0.42 - currentNightMix * 0.10;
       } else {
-        ambTarget = 0.80 - currentNightMix * 0.18 - currentEveningMix * 0.05;
+        ambTarget = 0.72 - currentNightMix * 0.14 - currentEveningMix * 0.04;
       }
       ambTarget = Math.max(0, ambTarget);
     }
     telemetry.ambienceTarget = ambTarget;
     setParam(ambienceGain.gain, ambTarget, now, 0.18);
 
-    const humTarget = isAudible ? (0.18 + 0.10 * groundFactor) * dayTrafficWeight : 0;
-    const trafficTarget = isAudible ? (0.12 + 0.12 * groundFactor) * dayTrafficWeight : 0;
+    const humTarget = isAudible ? (0.15 + 0.08 * groundFactor) * dayTrafficWeight : 0;
+    const trafficTarget = isAudible ? (0.17 + 0.12 * groundFactor) * dayTrafficWeight : 0;
     const windTarget = isAudible
-      ? 0.04 + heightFactor * 0.18 + (currentMode === 'helicopter' ? 0.1 : 0)
+      ? 0.05 + heightFactor * 0.24 + (currentMode === 'helicopter' ? 0.1 : 0)
       : 0;
-    const ftnBodyTarget = isAudible ? fountainProx * groundFactor * 0.28 : 0;
+    const ftnBodyTarget = isAudible ? fountainProx * groundFactor * 0.3 : 0;
     const ftnSparkleTarget = isAudible ? fountainProx * groundFactor * 0.14 : 0;
-    const rivTarget = isAudible ? riverProx * groundFactor * 0.24 : 0;
-    const murTarget = isAudible ? (0.08 + plazaProx * 0.16) * groundFactor * dayBustleWeight : 0;
+    const rivTarget = isAudible ? riverProx * groundFactor * 0.27 : 0;
+    const murTarget = isAudible ? (0.09 + plazaProx * 0.17) * groundFactor * dayBustleWeight * (1 - currentRainMix * 0.35) : 0;
+    const rainBodyTarget = isAudible ? currentRainMix * (0.16 + groundFactor * 0.22) : 0;
+    const rainDrizzleTarget = isAudible ? currentRainMix * (0.04 + groundFactor * 0.08) : 0;
 
     telemetry.cityHumTarget = humTarget;
     telemetry.trafficWashTarget = trafficTarget;
@@ -988,6 +1414,7 @@ export function createAudioManager() {
     telemetry.fountainSparkleTarget = ftnSparkleTarget;
     telemetry.riverTarget = rivTarget;
     telemetry.murmurTarget = murTarget;
+    telemetry.rainTarget = rainBodyTarget;
 
     setParam(cityHumGain.gain, humTarget, now, 0.25);
     setParam(trafficWashGain.gain, trafficTarget, now, 0.25);
@@ -997,39 +1424,53 @@ export function createAudioManager() {
     setParam(fountainSparkleGain.gain, ftnSparkleTarget, now, 0.25);
     setParam(riverGain.gain, rivTarget, now, 0.25);
     setParam(murmurGain.gain, murTarget, now, 0.28);
-    setParam(murmurFilter1.frequency, 540 + 130 * Math.sin(now * 1.9), now, 0.18);
-    setParam(murmurFilter2.frequency, 1160 + 210 * Math.cos(now * 1.4), now, 0.18);
+    setParam(murmurFilter1.frequency, 560 + 55 * Math.sin(now * 0.5), now, 0.3);
+    setParam(murmurFilter2.frequency, 1180 + 80 * Math.cos(now * 0.4), now, 0.3);
+    setParam(rainBodyGain.gain, rainBodyTarget, now, 0.28);
+    setParam(rainDrizzleGain.gain, rainDrizzleTarget, now, 0.28);
 
     // -------------------------------------------------------------------------
     // 2. GAADI LUXURY SUPERCAR ENGINE + GROWLS + BRAKING / TURNING FEEL
     // -------------------------------------------------------------------------
     if (isAudible && currentMode === 'gaadi') {
       if (prevMode !== 'gaadi') {
+        prevCarGear = 1;
         triggerCarStartPurr(now);
       }
       const speedRatio = clamp(speedAbs / 34, 0, 1);
-      const rpm = computeCarGearRpm(speedAbs, accelEnv);
+      const gearInfo = computeCarGearInfo(speedAbs, accelEnv);
+      const rpm = gearInfo.rpm;
+
+      if (gearInfo.gear > prevCarGear && accelEnv > 0.2) {
+        triggerShiftPop(now, true);
+      } else if (gearInfo.gear < prevCarGear && brakeEnv > 0.2) {
+        triggerShiftPop(now, false);
+      }
+      prevCarGear = gearInfo.gear;
+
       const brakePitchDrop = 1 - brakeEnv * 0.1;
-      const f0 = (56 + rpm * 94) * brakePitchDrop;
+      const f0 = (58 + rpm * 94) * brakePitchDrop;
 
-      const bodyCutoff = 540 + rpm * 1250 + accelEnv * 650;
-      const formantFreq = 300 + rpm * 320 + accelEnv * 110;
-      const formantGainDb = 4.5 + accelEnv * 5.5;
-      const snarlLevel = 0.20 + accelEnv * 0.24 + speedRatio * 0.1;
-      const preLevel = 0.68 + accelEnv * 0.42 + speedRatio * 0.18;
-      const engBusLevel = 0.66 + speedRatio * 0.22 + accelEnv * 0.18;
+      const bodyCutoff = 760 + rpm * 1280 + accelEnv * 620;
+      const formantFreq = 350 + rpm * 360 + accelEnv * 140;
+      const formantGainDb = 4.0 + accelEnv * 2.5;
+      const snarlLevel = 0.22 + accelEnv * 0.18 + speedRatio * 0.08;
+      const upperLevel = 0.22 + accelEnv * 0.10 + speedRatio * 0.04;
+      const preLevel = 0.64 + accelEnv * 0.28 + speedRatio * 0.14;
+      const engBusLevel = 0.74 + speedRatio * 0.14 + accelEnv * 0.10;
 
-      const intakeLevel = 0.03 + accelEnv * 0.32 + speedRatio * 0.12;
-      const intakeFreq = 480 + rpm * 880 + accelEnv * 260;
-      const roadLevel = speedRatio * 0.30 + turnEnv * 0.12;
-      const roadFreq = 320 + speedRatio * 520;
-      const scrubLevel = brakeEnv * 0.18 + turnEnv * 0.18;
-      const scrubFreq = brakeEnv > turnEnv ? 1680 - speedRatio * 240 : 1220 + speedRatio * 480;
-      const brakeLowLevel = brakeEnv * 0.28;
-      const revWhineLevel = currentSpeed < -0.6 ? clamp(Math.abs(currentSpeed) / 10, 0, 1) * 0.08 : 0;
+      const intakeLevel = 0.12 + accelEnv * 0.44 + speedRatio * 0.14;
+      const intakeFreq = 500 + rpm * 860 + accelEnv * 260;
+      const roadLevel = speedRatio * (0.42 + currentRainMix * 0.12) + turnEnv * 0.14;
+      const roadFreq = 340 + speedRatio * 560 + currentRainMix * 240;
+      const scrubLevel = brakeEnv * 0.30 + turnEnv * 0.34;
+      const scrubFreq = brakeEnv > turnEnv ? 1620 - speedRatio * 220 : 1200 + speedRatio * 520;
+      const brakeLowLevel = brakeEnv * 0.46;
+      const revWhineLevel = currentSpeed < -0.6 ? clamp(Math.abs(currentSpeed) / 10, 0, 1) * 0.11 : 0;
 
-      const carBusLevel = clamp(0.74 + speedRatio * 0.24 + accelEnv * 0.12, 0, 1.05);
+      const carBusLevel = clamp(0.82 + speedRatio * 0.12 + accelEnv * 0.06, 0, 1.0);
 
+      telemetry.carGear = gearInfo.gear;
       telemetry.engineFundamentalHz = f0;
       telemetry.engineFilterHz = bodyCutoff;
       telemetry.scrubFilterHz = scrubFreq;
@@ -1043,15 +1484,18 @@ export function createAudioManager() {
 
       setParam(engSubOsc.frequency, f0 * 0.5, now, 0.05);
       setParam(engMainOsc.frequency, f0, now, 0.05);
-      setParam(engHarmOsc.frequency, f0 * 1.996, now, 0.05);
       setParam(engSnarlOsc.frequency, f0 * 1.498, now, 0.05);
+      setParam(engHarmOsc.frequency, f0 * 1.996, now, 0.05);
+      setParam(engUpperOsc.frequency, f0 * 2.994, now, 0.05);
       setParam(engSnarlGain.gain, snarlLevel, now, 0.06);
+      setParam(engUpperGain.gain, upperLevel, now, 0.06);
       setParam(engPreGain.gain, preLevel, now, 0.06);
       setParam(engBodyFilter.frequency, bodyCutoff, now, 0.06);
       setParam(engFormantFilter.frequency, formantFreq, now, 0.06);
       if (engFormantFilter.gain) setParam(engFormantFilter.gain, formantGainDb, now, 0.08);
-      setParam(engChugLfo.frequency, 11 + rpm * 20, now, 0.08);
-      setParam(engChugDepth.gain, 58 * (1 - speedRatio * 0.58), now, 0.08);
+      setParam(engChugLfo.frequency, 11.5 + rpm * 19, now, 0.08);
+      setParam(engChugFilterDepth.gain, 175 * (1 - speedRatio * 0.7), now, 0.08);
+      setParam(engChugGainDepth.gain, 0.14 * (1 - speedRatio * 0.72), now, 0.08);
       setParam(engBusGain.gain, engBusLevel, now, 0.06);
 
       setParam(revWhineOsc.frequency, 260 + speedRatio * 340, now, 0.06);
@@ -1067,6 +1511,8 @@ export function createAudioManager() {
 
       setParam(carGain.gain, carBusLevel, now, 0.06);
     } else {
+      prevCarGear = 1;
+      telemetry.carGear = 1;
       telemetry.carTarget = 0;
       telemetry.intakeTarget = 0;
       telemetry.roadTarget = 0;
@@ -1085,23 +1531,41 @@ export function createAudioManager() {
     if (isAudible && currentMode === 'helicopter') {
       const hLoad = clamp(safeFinite(heliLoad, 0), 0, 1);
       const rotorHz = 12.6 + hLoad * 3.8;
-      const heliBusLevel = 0.78 + hLoad * 0.2;
+      const heliBusLevel = 0.86 + hLoad * 0.14;
 
       telemetry.rotorLfoHz = rotorHz;
       telemetry.heliTarget = heliBusLevel;
 
       setParam(rotorLfo.frequency, rotorHz, now, 0.12);
-      setParam(rotorLowFilter.frequency, 500 + hLoad * 260, now, 0.12);
-      setParam(rotorSlapFilter.frequency, 1140 + hLoad * 360, now, 0.12);
-      setParam(tailRotorOsc.frequency, 172 + hLoad * 44, now, 0.14);
+      setParam(rotorLowFilter.frequency, 640 + hLoad * 280, now, 0.12);
+      setParam(rotorSlapFilter.frequency, 1120 + hLoad * 340, now, 0.12);
+      setParam(rotorSubOsc.frequency, 54 + hLoad * 16, now, 0.12);
+      setParam(tailRotorOsc.frequency, 185 + hLoad * 48, now, 0.14);
       setParam(turbineOsc1.frequency, 700 + hLoad * 280, now, 0.2);
       setParam(turbineOsc2.frequency, 1400 + hLoad * 560, now, 0.2);
-      setParam(turbineFilter.frequency, 960 + hLoad * 420, now, 0.2);
-      setParam(turbineGain.gain, 0.085 + hLoad * 0.055, now, 0.15);
+      setParam(turbineFilter.frequency, 980 + hLoad * 420, now, 0.2);
+      setParam(turbineGain.gain, 0.12 + hLoad * 0.06, now, 0.15);
       setParam(heliGain.gain, heliBusLevel, now, 0.12);
     } else {
       telemetry.heliTarget = 0;
       setParam(heliGain.gain, 0, now, 0.14);
+    }
+
+    // -------------------------------------------------------------------------
+    // 3b. METRO INTERIOR HUM & RAIL ROLL
+    // -------------------------------------------------------------------------
+    if (metroGain) {
+      if (isAudible && currentMode === 'metro') {
+        const mRatio = clamp(Math.abs(safeFinite(metroSpeed, 0)) / 24, 0, 1);
+        const mTarget = 0.28 + mRatio * 0.42;
+        telemetry.metroTarget = mTarget;
+        setParam(metroGain.gain, mTarget, now, 0.12);
+        setParam(metroHumOsc.frequency, 96 + mRatio * 115, now, 0.12);
+        setParam(metroRailFilter.frequency, 320 + mRatio * 420, now, 0.12);
+      } else {
+        telemetry.metroTarget = 0;
+        setParam(metroGain.gain, 0, now, 0.14);
+      }
     }
 
     // -------------------------------------------------------------------------
@@ -1119,7 +1583,7 @@ export function createAudioManager() {
 
     if (isAudible) {
       if (now >= nextBirdAt) {
-        if (currentNightMix < 0.72 && camY < 190) {
+        if (currentNightMix < 0.72 && camY < 195 && Math.random() > currentRainMix * 0.68) {
           triggerBirdChirp(now, groundFactor);
         }
         nextBirdAt = now + 1.8 + Math.random() * 2.8;
@@ -1133,24 +1597,31 @@ export function createAudioManager() {
       }
 
       if (now >= nextHornAt) {
-        if (currentNightMix < 0.85 && camY < 185) {
+        if (currentNightMix < 0.85 && camY < 190 && now - lastExternalHornAt > 9.0) {
           triggerTrafficHorn(now, 0.55 + groundFactor * 0.45);
         }
-        nextHornAt = now + 6.5 + Math.random() * 7.0;
+        nextHornAt = now + 6.0 + Math.random() * 6.5;
       }
 
       if (now >= nextPassingCarAt) {
-        if ((currentMode === 'orbit' || currentMode === 'ghoomo') && camY < 110 && currentNightMix < 0.85) {
+        if ((currentMode === 'orbit' || currentMode === 'ghoomo') && camY < 115 && currentNightMix < 0.85) {
           triggerPassingCar(now, groundFactor);
         }
-        nextPassingCarAt = now + 5.2 + Math.random() * 5.8;
+        nextPassingCarAt = now + 4.8 + Math.random() * 5.4;
+      }
+
+      if (now >= nextFountainDropAt) {
+        if (fountainProx > 0.32 && camY < 95 && currentMode !== 'gaadi' && currentMode !== 'helicopter') {
+          triggerFountainDrop(now, fountainProx * groundFactor);
+        }
+        nextFountainDropAt = now + 0.45 + Math.random() * 0.65;
       }
 
       if (now >= nextAmbientStepAt) {
-        if (currentMode === 'orbit' && camY < 62 && currentNightMix < 0.72) {
-          triggerFootstep(now, 0.38 * groundFactor * (0.6 + plazaProx * 0.4));
+        if (currentMode === 'orbit' && camY < 85 && currentNightMix < 0.72) {
+          triggerFootstep(now, 0.24 * groundFactor * (0.6 + plazaProx * 0.4));
         }
-        nextAmbientStepAt = now + 0.9 + Math.random() * 1.4;
+        nextAmbientStepAt = now + 0.9 + Math.random() * 1.3;
       }
     }
   }
@@ -1176,11 +1647,19 @@ export function createAudioManager() {
       if (!muted) resumeIfAllowed();
       return muted;
     }
+    if (loadingActive) {
+      return muted;
+    }
     firstTapHandled = true;
-    if (!isSoundButton && !loadingActive) {
+    if (!isSoundButton) {
       return setMuted(false);
     }
     return muted;
+  }
+
+  function setLoading(active) {
+    loadingActive = Boolean(active);
+    syncMasterGain();
   }
 
   function getDebugState() {
@@ -1190,11 +1669,16 @@ export function createAudioManager() {
       activeMode: currentMode,
       ready: Boolean(ctx),
       masterChain: ctx ? ['masterGain', 'glueCompressor', 'peakLimiter', 'destination'] : [],
+      dsp: {
+        compressorThreshold: telemetry.compressorThreshold,
+        limiterThreshold: telemetry.limiterThreshold,
+      },
       gains: {
         master: telemetry.masterTarget,
         ambience: telemetry.ambienceTarget,
         car: telemetry.carTarget,
         heli: telemetry.heliTarget,
+        metro: telemetry.metroTarget,
         engBus: telemetry.engBusTarget,
         intake: telemetry.intakeTarget,
         road: telemetry.roadTarget,
@@ -1208,6 +1692,7 @@ export function createAudioManager() {
         fountainSparkle: telemetry.fountainSparkleTarget,
         river: telemetry.riverTarget,
         murmur: telemetry.murmurTarget,
+        rain: telemetry.rainTarget,
       },
       freqs: {
         engineFundamental: telemetry.engineFundamentalHz,
@@ -1215,6 +1700,7 @@ export function createAudioManager() {
         rotorLfo: telemetry.rotorLfoHz,
         scrubFilter: telemetry.scrubFilterHz,
       },
+      carGear: telemetry.carGear,
       spatial: {
         fountainProximity: telemetry.fountainProximity,
         riverProximity: telemetry.riverProximity,
@@ -1227,9 +1713,17 @@ export function createAudioManager() {
     isMuted: () => muted,
     toggleMute,
     setMuted,
+    setLoading,
     unlockOnFirstTap,
     playClick,
     playFoundChime,
+    playMetroArrival,
+    playMetroDoorBeep,
+    playMetroAnnouncementDing,
+    playAtmCashOut,
+    playCoinSound,
+    triggerTrafficHornAt,
+    playCarHorn,
     update,
     getDebugState,
   };

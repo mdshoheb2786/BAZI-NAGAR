@@ -4,7 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#ffd400" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Bazi Nagar" />
   <title>BAZI NAGAR — DimagBazi</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='10' fill='%230b0d14'/%3E%3Cpath d='M8 5h14.5c4.8 0 7.7 2.4 7.1 6.3-.4 2.7-2 4.5-4.3 5.3 2.5.8 3.9 2.9 3.4 6-.7 4.7-4.5 7.4-10.3 7.4H4L8 5z' fill='%23FFD400'/%3E%3Cpath d='M16.2 13.6c.2-2.2 2-3.7 4.4-3.7 2.4 0 3.9 1.3 3.6 3.3-.2 1.4-1.2 2.2-2.5 2.9-.9.5-1.4 1-1.6 2h-2.5c.1-1.6.9-2.5 2.1-3.2.9-.5 1.4-1 1.5-1.7.1-.8-.4-1.3-1.2-1.3-.9 0-1.5.6-1.6 1.7h-2.2zm.7 6.3h2.6l-.4 2.6h-2.6l.4-2.6z' fill='%230B0B0F'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -60,14 +65,26 @@
       <span class="brand-text"><span class="brand-bazi">AZI</span> <span class="brand-nagar">NAGAR</span></span>
     </div>
 
-    <div id="count-pill" class="count-pill" aria-live="polite">
-      <svg viewBox="0 0 24 24" class="count-icon" aria-hidden="true">
-        <path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6h-5v6H4a1 1 0 0 1-1-1v-9.5z" fill="currentColor" />
-      </svg>
-      <span id="house-count">0</span>
+    <div class="top-stats-cluster">
+      <div id="count-pill" class="count-pill" aria-live="polite">
+        <svg viewBox="0 0 24 24" class="count-icon" aria-hidden="true">
+          <path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6h-5v6H4a1 1 0 0 1-1-1v-9.5z" fill="currentColor" />
+        </svg>
+        <span id="house-count">0</span>
+      </div>
+      <button id="coin-pill" class="coin-pill" type="button" aria-label="Sikke balance" title="Sikke (Coins)">
+        <span class="coin-ico" aria-hidden="true">🪙</span>
+        <span id="coin-balance">0</span>
+      </button>
     </div>
 
     <div class="top-right-cluster">
+      <button id="btn-install" class="sound-btn install-header-btn" type="button" aria-label="App install karo" title="App install karo">
+        <svg viewBox="0 0 24 24" class="sound-ico" aria-hidden="true">
+          <path d="M12 3v11m0 0l-4-4m4 4l4-4" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M4 16.5v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" />
+        </svg>
+      </button>
       <button id="btn-sound" class="sound-btn" type="button" aria-label="Sound chalu ya band karo" aria-pressed="false" title="Sound">
         <svg viewBox="0 0 24 24" class="sound-ico" aria-hidden="true">
           <path d="M11 5L6 9H3v6h3l5 4V5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
@@ -78,8 +95,19 @@
     </div>
   </header>
 
+  <!-- Daily Visit Bonus & City Toast Banners -->
+  <div class="top-toast-stack">
+    <button id="daily-bonus-chip" class="daily-bonus-chip hidden" type="button">
+      🎁 Rozana Visit Bonus: <strong>+50 🪙 Lo</strong>
+    </button>
+    <div id="city-toast" class="city-toast hidden" role="status" aria-live="polite">
+      <span id="city-toast-text"></span>
+      <button id="city-toast-action" class="city-toast-action hidden" type="button"></button>
+    </div>
+  </div>
   <!-- Active Mode Contextual Controls (hidden unless Ghoomo / Gaadi / Helicopter is active) -->
   <div id="heli-controls" class="mode-overlay hidden" aria-label="Helicopter Controls">
+    <button type="button" id="btn-heli-exit" class="mode-exit-btn" aria-label="Helicopter se utro">🚁 Helicopter se utro</button>
     <div class="heli-cluster heli-left">
       <div class="heli-row" role="group" aria-label="Altitude">
         <button type="button" id="btn-heli-up" class="drive-btn heli-btn heli-up" aria-label="Fly Up">
@@ -143,6 +171,7 @@
   </div>
 
   <div id="gaadi-controls" class="mode-overlay hidden" aria-label="Gaadi Controls">
+    <button type="button" id="btn-gaadi-exit" class="mode-exit-btn" aria-label="Gaadi se utro">🚗 Gaadi se utro</button>
     <div class="drive-cluster drive-left" role="group" aria-label="Steering">
       <button type="button" id="btn-steer-left" class="drive-btn drive-steer" aria-label="Steer Left">
         <svg viewBox="0 0 24 24" class="drive-ico" aria-hidden="true">
@@ -193,6 +222,27 @@
     <button type="button" class="menu-item" data-dest="kahani" role="menuitem">
       <span class="dest-dot" style="background:#F59E0B"></span>Kahani Chowk
     </button>
+    <button type="button" class="menu-item" data-dest="metro-station" role="menuitem">
+      <span class="dest-dot" style="background:#FFD400"></span>🚇 Metro Station
+    </button>
+    <button type="button" class="menu-item" data-dest="paheli-chowk" role="menuitem">
+      <span class="dest-dot" style="background:#FB7185"></span>❓ Paheli Chowk
+    </button>
+    <button type="button" class="menu-item" data-dest="case-thana" role="menuitem">
+      <span class="dest-dot" style="background:#3B82F6"></span>🚓 Case Thana
+    </button>
+    <button type="button" class="menu-item" data-dest="hisaab-bank" role="menuitem">
+      <span class="dest-dot" style="background:#10B981"></span>🧮 Hisaab Bank
+    </button>
+    <button type="button" class="menu-item" data-dest="bazi-park" role="menuitem">
+      <span class="dest-dot" style="background:#14B8A6"></span>🎡 Bazi Park
+    </button>
+    <button type="button" class="menu-item" data-dest="chai-nukkad" role="menuitem">
+      <span class="dest-dot" style="background:#EA580C"></span>☕ Chai Nukkad
+    </button>
+    <button type="button" class="menu-item" data-dest="city-gate" role="menuitem">
+      <span class="dest-dot" style="background:#FFD400"></span>🏛️ City Gate
+    </button>
     <button type="button" class="menu-item menu-item-highlight" data-dest="mera-ghar" role="menuitem">
       <span class="dest-dot" style="background:#0B0B0F"></span>Mera Ghar
     </button>
@@ -212,7 +262,25 @@
       <p id="hc-nudge-text" class="hc-nudge-text"></p>
       <a id="hc-nudge-ig" class="ig-btn hc-nudge-ig hidden" href="https://www.instagram.com/dimagbazi_" target="_blank" rel="noopener noreferrer">Follow @dimagbazi_</a>
     </div>
-    <button id="story-btn" class="story-btn" type="button">Story par lagao</button>
+    <div id="hc-color-section" class="hc-color-section">
+      <span class="hc-color-label">🎨 Apna ghar sajao:</span>
+      <div id="hc-color-swatches" class="hc-color-swatches" role="group" aria-label="Ghar ka rang chuno">
+        <button type="button" class="house-color-dot house-color-dot-default active" data-color="" title="Asli rang" aria-label="Asli ghar rang">↺</button>
+        <button type="button" class="house-color-dot" data-color="#FDE047" style="background:#FDE047" title="Sunehra" aria-label="Sunehra ghar rang"></button>
+        <button type="button" class="house-color-dot" data-color="#FB7185" style="background:#FB7185" title="Gulabi" aria-label="Gulabi ghar rang"></button>
+        <button type="button" class="house-color-dot" data-color="#60A5FA" style="background:#60A5FA" title="Aasmani" aria-label="Aasmani ghar rang"></button>
+        <button type="button" class="house-color-dot" data-color="#34D399" style="background:#34D399" title="Hara" aria-label="Hara ghar rang"></button>
+        <button type="button" class="house-color-dot" data-color="#A78BFA" style="background:#A78BFA" title="Jamuni" aria-label="Jamuni ghar rang"></button>
+        <button type="button" class="house-color-dot" data-color="#FB923C" style="background:#FB923C" title="Santri" aria-label="Santri ghar rang"></button>
+        <button type="button" class="house-color-dot" data-color="#2DD4BF" style="background:#2DD4BF" title="Firozi" aria-label="Firozi ghar rang"></button>
+      </div>
+    </div>
+    <div class="hc-actions">
+      <a id="hc-ig-btn" class="hc-action-btn hc-ig-btn" href="https://www.instagram.com/dimagbazi_" target="_blank" rel="noopener noreferrer">Instagram</a>
+      <button id="story-btn" class="story-btn hc-action-btn" type="button">📸 Story par dalo</button>
+      <button id="hc-drive-btn" class="hc-action-btn hc-drive-btn" type="button">🚗 Yahan drive karo</button>
+      <button id="hc-walk-btn" class="hc-action-btn hc-walk-btn" type="button">🚶 Paidal ghoomo</button>
+    </div>
   </div>
 
   <div id="not-found-card" class="floating-card not-found-card hidden" role="status">
@@ -221,8 +289,9 @@
     <a class="ig-btn" href="https://www.instagram.com/dimagbazi_" target="_blank" rel="noopener noreferrer">@dimagbazi_</a>
   </div>
 
-  <!-- Bottom Dock: Big Inviting Search Box + Slim 6-Button Pill Row -->
+  <!-- Bottom Dock: Live Search Suggestions + Big Inviting Search Box + Slim 6-Button Pill Row -->
   <div class="bottom-dock">
+    <div id="search-suggestions" class="search-suggestions hidden" role="listbox" aria-label="Search suggestions"></div>
     <form id="search-form" class="search-wrap" autocomplete="off">
       <svg viewBox="0 0 24 24" class="search-icon" aria-hidden="true">
         <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2.5" />
@@ -255,6 +324,13 @@
         <svg viewBox="0 0 24 24" class="btn-ico" aria-hidden="true"><path d="M21 12.8A8.5 8.5 0 1 1 11.2 3a6.8 6.8 0 0 0 9.8 9.8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
         <span>Din/Raat</span>
       </button>
+      <button type="button" id="btn-weather" class="action-btn" aria-label="Mausam badlo: Dhoop ya Baarish" aria-pressed="false" title="Mausam: Dhoop">
+        <svg viewBox="0 0 24 24" class="btn-ico" aria-hidden="true">
+          <circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2" />
+          <path d="M12 2.5v2M12 19.5v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2.5 12h2M19.5 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+        </svg>
+        <span>Mausam</span>
+      </button>
       <button type="button" id="btn-kahan" class="action-btn">
         <svg viewBox="0 0 24 24" class="btn-ico" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><polygon points="15.5,8.5 13.2,13.2 8.5,15.5 10.8,10.8" fill="currentColor"/></svg>
         <span>Kahan Jaayein</span>
@@ -270,6 +346,10 @@
       <button type="button" id="btn-heli" class="action-btn">
         <svg viewBox="0 0 24 24" class="btn-ico" aria-hidden="true"><path d="M4 6h16M12 6v4M5 13c0-2 2-3 6-3h4c2.5 0 4 1.3 4 3v2H5v-2zM3 13l2 1M7 18h11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <span>Helicopter</span>
+      </button>
+      <button type="button" id="btn-metro" class="action-btn">
+        <svg viewBox="0 0 24 24" class="btn-ico" aria-hidden="true"><rect x="5" y="3" width="14" height="15" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 12h14M8.5 15.5h.01M15.5 15.5h.01M8 18l-2 3M16 18l2 3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <span>Metro</span>
       </button>
     </nav>
   </div>
@@ -296,6 +376,134 @@
         <button id="story-share-btn" class="story-btn" type="button">Share</button>
         <a id="story-download-btn" class="ig-btn" download="bazi-nagar-story.png">Download</a>
       </div>
+    </div>
+  </div>
+
+  <!-- Metro Ride HUD (inside coach) -->
+  <div id="metro-ride-hud" class="metro-ride-hud hidden" aria-label="Bazi Nagar Metro Ride">
+    <div class="metro-hud-top">
+      <span class="metro-hud-badge">🚇 बाज़ी नगर मेट्रो</span>
+      <span id="metro-next-station-pill" class="metro-next-pill">Agla station: ...</span>
+    </div>
+    <div class="metro-look-hint">👆 Screen drag karke aas-paas aur khidki ke bahar dekho</div>
+    <button id="btn-metro-alight" class="metro-alight-btn" type="button">🚪 Agle station par utro</button>
+  </div>
+
+  <!-- Metro Station Ticket & Boarding Card -->
+  <div id="metro-station-card" class="floating-card metro-station-card hidden" role="dialog" aria-label="Metro Station">
+    <button id="metro-station-close" class="card-close" type="button" aria-label="Close">×</button>
+    <div class="house-card-header">
+      <span class="hc-tier">🚇 Bazi Nagar Metro</span>
+      <span id="ms-ticket-badge" class="hc-badge">🎟️ 20 🪙</span>
+    </div>
+    <div id="ms-station-name" class="hc-username">पहेली चौक · Paheli Chowk</div>
+    <div id="ms-train-status" class="hc-neighbourhood">Train aa rahi hai...</div>
+    <div id="ms-atm-nudge" class="hc-nudge hidden">
+      <p id="ms-atm-nudge-text" class="hc-nudge-text">Pehle ATM se paise nikalo!</p>
+      <button id="ms-goto-atm-btn" class="story-btn hc-nudge-ig" type="button">🏧 Paas wale ATM jao</button>
+    </div>
+    <div class="hc-actions">
+      <button id="ms-buy-ticket-btn" class="hc-action-btn story-btn" type="button">🎟️ Ticket lo (20 🪙)</button>
+      <button id="ms-board-btn" class="hc-action-btn hc-drive-btn" type="button">🚇 Metro me baitho</button>
+    </div>
+  </div>
+
+  <!-- Place Info Card (Paheli Chowk, Case Thana, Hisaab Bank, Bazi Park, Chai Nukkad) -->
+  <div id="place-card" class="floating-card place-card hidden" role="dialog" aria-label="Bazi Nagar Place">
+    <button id="place-card-close" class="card-close" type="button" aria-label="Close">×</button>
+    <div class="house-card-header">
+      <span id="pc-badge" class="hc-tier">Place</span>
+    </div>
+    <div id="pc-title" class="hc-username">पहेली चौक</div>
+    <div id="pc-desc" class="hc-neighbourhood"></div>
+    <div id="pc-board-box" class="hc-nudge">
+      <p id="pc-board-text" class="hc-nudge-text"></p>
+      <p id="pc-answer-text" class="pc-answer-text hidden"></p>
+      <button id="pc-reveal-btn" class="hc-action-btn hc-walk-btn hidden" type="button">💡 Jawab dekho</button>
+    </div>
+    <div class="hc-actions">
+      <button id="pc-drive-btn" class="hc-action-btn hc-drive-btn" type="button">🚗 Yahan drive karo</button>
+      <button id="pc-walk-btn" class="hc-action-btn hc-walk-btn" type="button">🚶 Paidal ghoomo</button>
+    </div>
+  </div>
+
+  <!-- ATM Interactive Modal (Card Insert -> 4-digit PIN -> 100/500 Withdraw + Notes Animation) -->
+  <div id="atm-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Bazi Bank ATM">
+    <div class="modal-box atm-modal-box">
+      <button id="atm-close" class="card-close" type="button" aria-label="Close">×</button>
+      <div class="atm-header">
+        <span class="atm-title-pill">🏧 बाज़ी बैंक एटीएम · ATM</span>
+        <span id="atm-location-label" class="atm-sub">Bazi Nagar 24x7</span>
+      </div>
+
+      <div id="atm-stage-card" class="atm-stage">
+        <div class="atm-slot-slot">
+          <div id="atm-card-slot" class="atm-slot-mouth"></div>
+          <div id="atm-debit-card" class="atm-debit-card">
+            <span>BAZI BANK</span>
+            <strong>🪙 DEBIT</strong>
+          </div>
+        </div>
+        <p class="atm-prompt-text">💳 Card daala ja raha hai...</p>
+      </div>
+
+      <div id="atm-stage-pin" class="atm-stage hidden">
+        <p class="atm-prompt-text">🔐 Koi bhi 4-digit PIN daalo</p>
+        <div id="atm-pin-dots" class="atm-pin-dots" aria-live="polite">
+          <span></span><span></span><span></span><span></span>
+        </div>
+        <div id="atm-keypad" class="atm-keypad" role="group" aria-label="ATM PIN Pad">
+          <button type="button" class="atm-key" data-key="1">1</button>
+          <button type="button" class="atm-key" data-key="2">2</button>
+          <button type="button" class="atm-key" data-key="3">3</button>
+          <button type="button" class="atm-key" data-key="4">4</button>
+          <button type="button" class="atm-key" data-key="5">5</button>
+          <button type="button" class="atm-key" data-key="6">6</button>
+          <button type="button" class="atm-key" data-key="7">7</button>
+          <button type="button" class="atm-key" data-key="8">8</button>
+          <button type="button" class="atm-key" data-key="9">9</button>
+          <button type="button" class="atm-key atm-key-fn" data-key="clear">⌫</button>
+          <button type="button" class="atm-key" data-key="0">0</button>
+          <button type="button" class="atm-key atm-key-ok" data-key="ok">OK</button>
+        </div>
+      </div>
+
+      <div id="atm-stage-withdraw" class="atm-stage hidden">
+        <div class="atm-balance-box">
+          <span>Maujooda Balance:</span>
+          <strong id="atm-balance-display">🪙 0</strong>
+        </div>
+        <p class="atm-prompt-text">Kitne sikke nikalne hain?</p>
+        <div class="atm-withdraw-grid">
+          <button id="atm-withdraw-100" class="atm-cash-btn" type="button">💵 100 🪙</button>
+          <button id="atm-withdraw-500" class="atm-cash-btn atm-cash-btn-big" type="button">💰 500 🪙</button>
+        </div>
+        <div id="atm-notes-stage" class="atm-notes-stage" aria-live="polite"></div>
+        <p id="atm-cash-msg" class="atm-cash-msg hidden"></p>
+        <button id="atm-done-btn" class="install-later-btn atm-done-btn" type="button">Band karo</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PWA Install Card -->
+  <div id="install-card" class="install-card hidden" role="dialog" aria-label="Bazi Nagar App Install">
+    <button id="install-close" class="card-close install-close" type="button" aria-label="Close">×</button>
+    <div class="install-card-main">
+      <img src="./icons/icon-192.png" alt="Bazi Nagar" class="install-app-icon" width="56" height="56" />
+      <div class="install-card-copy">
+        <h2 class="install-card-title">Bazi Nagar ko App banao 📱</h2>
+        <p class="install-card-desc">Home screen par icon, full screen sheher, aur har update apne-aap.</p>
+      </div>
+    </div>
+    <div id="install-ios-steps" class="install-ios-steps hidden">
+      <p class="install-ios-text">iPhone / iPad par: neeche <strong>Share</strong> (□↑) dabao, phir <strong>"Add to Home Screen"</strong> chuno.</p>
+    </div>
+    <div id="install-browser-hint" class="install-ios-steps hidden">
+      <p class="install-ios-text">Browser menu (⋮) kholkar <strong>"Install app"</strong> ya <strong>"Add to Home Screen"</strong> chuno.</p>
+    </div>
+    <div class="install-card-actions">
+      <button id="install-later-btn" class="install-later-btn" type="button">Baad me</button>
+      <button id="install-now-btn" class="install-now-btn" type="button">📱 Install karo</button>
     </div>
   </div>
 

@@ -361,7 +361,7 @@ function buildExhaustTipsGeometry() {
   return merged;
 }
 
-function createSoftShadowTexture() {
+export function createSoftShadowTexture() {
   const w = 64;
   const h = 128;
   const canvas = document.createElement('canvas');
@@ -629,11 +629,8 @@ export function createTrafficCarAssets(envMap = createCarEnvTexture()) {
     roughness: 0.1,
   });
 
-  const tailLampMat = new THREE.MeshStandardMaterial({
-    color: 0xff2a2a,
-    emissive: 0xff1f2d,
-    emissiveIntensity: 0.65,
-    roughness: 0.15,
+  const tailLampMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
   });
 
   return {
