@@ -1,4 +1,7 @@
-// Pure WebAudio procedural sound engine for Bazi Nagar (zero external audio files).
+// WebAudio sound engine for Bazi Nagar. City/heli/metro are procedural; the
+// gaadi engine uses the user's supercar rev recording (assets/car_engine.mp3
+// seamless loop + assets/car_rev.mp3 start/accelerate rev), with the
+// procedural engine kept as a quiet body layer and full fallback.
 // Starts muted per browser autoplay rules and unlocks cleanly on first tap / toggle.
 // Master chain uses gain staging -> glue compressor -> peak limiter to stay loud & clear
 // on phone speakers without clipping or harsh distortion.
@@ -208,6 +211,14 @@ export function createAudioManager() {
   let scrubFilter = null;
   let scrubNoiseGain = null;
   let brakeLowGain = null;
+  // Supercar recording layers (user-sent rev, iteration 13)
+  let carSampleGain = null;
+  let carSampleSrc = null;
+  let carSampleBuffer = null;
+  let carRevBuffer = null;
+  let carSampleLoading = false;
+  let lastRevAt = -100;
+  let prevAccelEnv = 0;
 
   // Helicopter layers
   let rotorLfo = null;
@@ -252,6 +263,7 @@ export function createAudioManager() {
     heliTarget: 0,
     metroTarget: 0,
     engBusTarget: 0,
+    carSampleTarget: 0,
     intakeTarget: 0,
     roadTarget: 0,
     scrubTarget: 0,
@@ -642,6 +654,15 @@ export function createAudioManager() {
       carGain
     );
 
+    // Supercar recording loop bus (gain driven per-frame in update()).
+    // Gentle lowpass keeps phone speakers smooth, no harsh gar-gar.
+    carSampleGain = ctx.createGain();
+    carSampleGain.gain.value = 0;
+    const carSampleFilter = makeBiquad('lowpass', 5200, 0.6);
+    carSampleGain.connect(carSampleFilter);
+    carSampleFilter.connect(carGain);
+    loadCarSamples();
+
     // =========================================================================
     // 3. HELICOPTER ROTOR & TURBINE (Loud Blade Whop + Air Slap + Turbine)
     // =========================================================================
@@ -764,6 +785,60 @@ export function createAudioManager() {
     nextPassingCarAt = now + 1.8;
     nextAmbientStepAt = now + 1.2;
     nextFountainDropAt = now + 0.5;
+    return true;
+  }
+
+  // Load the user's supercar rev recording: seamless engine loop + rev clip.
+  // Failure is silent — procedural engine remains as fallback.
+  function loadCarSamples() {
+    if (!ctx || carSampleLoading || carSampleBuffer) return;
+    if (typeof fetch !== 'function' || typeof ctx.decodeAudioData !== 'function') return;
+    carSampleLoading = true;
+    const load = (name) =>
+      fetch(new URL(`../assets/${name}`, import.meta.url))
+        .then((r) => {
+          if (!r.ok) throw new Error(name);
+          return r.arrayBuffer();
+        })
+        .then((buf) => ctx.decodeAudioData(buf));
+    load('car_engine.mp3')
+      .then((buffer) => {
+        carSampleBuffer = buffer;
+        if (ctx && carSampleGain && !carSampleSrc) {
+          carSampleSrc = ctx.createBufferSource();
+          carSampleSrc.buffer = buffer;
+          carSampleSrc.loop = true; // file is pre-crossfaded: click-free loop
+          carSampleSrc.playbackRate.value = 0.78;
+          carSampleSrc.connect(carSampleGain);
+          carSampleSrc.start();
+        }
+      })
+      .catch(() => {});
+    load('car_rev.mp3')
+      .then((buffer) => {
+        carRevBuffer = buffer;
+      })
+      .catch(() => {})
+      .finally(() => {
+        carSampleLoading = false;
+      });
+  }
+
+  function playCarRev(now, level = 0.85) {
+    if (!isSoundLive() || !carGain || !carRevBuffer) return false;
+    if (now - lastRevAt < 2.6) return false;
+    lastRevAt = now;
+    const src = ctx.createBufferSource();
+    src.buffer = carRevBuffer;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(level, now + 0.06);
+    g.gain.setValueAtTime(level, now + 2.4);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 3.35);
+    src.connect(g);
+    g.connect(carGain);
+    src.start(now);
+    src.stop(now + 3.45);
     return true;
   }
 
@@ -999,6 +1074,9 @@ export function createAudioManager() {
     if (!isSoundLive() || !carGain || !engMainOsc) return;
     // Brief throttle flare & exhaust bark to announce Gaadi engine startup loudly
     accelEnv = Math.max(accelEnv, 0.78);
+    // User's supercar rev recording announces the start (procedural bark
+    // below stays as body, and as fallback until the clip loads).
+    playCarRev(now, 0.9);
     if (engBodyFilter) {
       engBodyFilter.frequency.setTargetAtTime(1480, now, 0.045);
     }
@@ -1335,6 +1413,7 @@ export function createAudioManager() {
     const accelGoal = isAccelerating
       ? clamp(Math.max(gasVal, speedDeltaPerSec / 22), 0.25, 1)
       : 0;
+    prevAccelEnv = accelEnv;
     accelEnv += (accelGoal - accelEnv) * (1 - Math.exp(-frameDt * (accelGoal > accelEnv ? 12 : 4.5)));
 
     const isBraking =
@@ -1455,7 +1534,22 @@ export function createAudioManager() {
       const snarlLevel = 0.22 + accelEnv * 0.18 + speedRatio * 0.08;
       const upperLevel = 0.22 + accelEnv * 0.10 + speedRatio * 0.04;
       const preLevel = 0.64 + accelEnv * 0.28 + speedRatio * 0.14;
-      const engBusLevel = 0.74 + speedRatio * 0.14 + accelEnv * 0.10;
+      // Recording is the main engine voice; procedural layer drops to a
+      // quiet body underneath (full level only until the sample loads).
+      const sampleReady = Boolean(carSampleBuffer);
+      const engBusLevel =
+        (0.74 + speedRatio * 0.14 + accelEnv * 0.10) * (sampleReady ? 0.32 : 1);
+      const sampleLevel = sampleReady
+        ? clamp(0.34 + speedRatio * 0.34 + accelEnv * 0.3, 0, 0.95)
+        : 0;
+      const sampleRate = 0.72 + rpm * 0.62 + accelEnv * 0.08;
+      telemetry.carSampleTarget = sampleLevel;
+      if (carSampleGain) setParam(carSampleGain.gain, sampleLevel, now, 0.09);
+      if (carSampleSrc) setParam(carSampleSrc.playbackRate, sampleRate, now, 0.12);
+      // Strong fresh throttle press = supercar rev clip (cooldown inside).
+      if (accelEnv > 0.62 && prevAccelEnv <= 0.62 && speedAbs < 26) {
+        playCarRev(now, 0.8);
+      }
 
       const intakeLevel = 0.12 + accelEnv * 0.44 + speedRatio * 0.14;
       const intakeFreq = 500 + rpm * 860 + accelEnv * 260;
@@ -1518,6 +1612,8 @@ export function createAudioManager() {
       telemetry.brakeLowTarget = 0;
       telemetry.revWhineTarget = 0;
       setParam(carGain.gain, 0, now, 0.1);
+      telemetry.carSampleTarget = 0;
+      if (carSampleGain) setParam(carSampleGain.gain, 0, now, 0.1);
       setParam(scrubNoiseGain.gain, 0, now, 0.06);
       setParam(brakeLowGain.gain, 0, now, 0.06);
       setParam(revWhineGain.gain, 0, now, 0.06);
@@ -1678,6 +1774,7 @@ export function createAudioManager() {
         heli: telemetry.heliTarget,
         metro: telemetry.metroTarget,
         engBus: telemetry.engBusTarget,
+        carSample: telemetry.carSampleTarget,
         intake: telemetry.intakeTarget,
         road: telemetry.roadTarget,
         scrub: telemetry.scrubTarget,

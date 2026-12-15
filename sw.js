@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bazi-nagar-shell-v7';
+const CACHE_NAME = 'bazi-nagar-shell-v8';
 
 const APP_SHELL_URLS = [
   './',
@@ -23,6 +23,8 @@ const APP_SHELL_URLS = [
   './src/storyGenerator.js',
   './src/audioManager.js',
   './src/residentsConfig.js',
+  './assets/car_engine.mp3',
+  './assets/car_rev.mp3',
 ];
 
 self.addEventListener('install', (event) => {
