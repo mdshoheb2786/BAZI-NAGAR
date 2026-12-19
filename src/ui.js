@@ -725,6 +725,7 @@ export function createUIController({
     btnDinRaat.classList.toggle('active', lighting === 'night');
     btnDinRaat.classList.toggle('is-evening', lighting === 'evening');
     document.body?.classList?.toggle('night', lighting === 'night');
+    document.body?.classList?.toggle('heli-mode', mode === 'helicopter');
     document.body?.classList?.toggle('evening', lighting === 'evening');
 
     const drSvg = btnDinRaat.querySelector('svg');

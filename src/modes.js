@@ -255,20 +255,20 @@ export function createExplorerModes(scene, initOptions = {}) {
   // =========================================================
   // 3. HELICOPTER (Sleek Aerodynamic Tour Chopper)
   // =========================================================
-  const heliBodyMat = new THREE.MeshStandardMaterial({ color: 0xffd400, roughness: 0.22, metalness: 0.32 });
-  const heliBlackMat = new THREE.MeshStandardMaterial({ color: 0x13161f, roughness: 0.38, metalness: 0.28 });
-  const heliGlassMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.1, metalness: 0.7 });
+  const heliBodyMat = new THREE.MeshStandardMaterial({ color: 0xffd400, emissive: 0x8a6a00, emissiveIntensity: 0.55, roughness: 0.22, metalness: 0.32 });
+  const heliBlackMat = new THREE.MeshStandardMaterial({ color: 0x2b3448, emissive: 0x111a2e, emissiveIntensity: 0.6, roughness: 0.38, metalness: 0.28 });
+  const heliGlassMat = new THREE.MeshStandardMaterial({ color: 0x7dd3fc, emissive: 0x1d6fb8, emissiveIntensity: 0.85, roughness: 0.1, metalness: 0.7 });
 
   const heliGroup = new THREE.Group();
   heliGroup.visible = false;
   scene.add(heliGroup);
 
-  const heliHull = new THREE.Mesh(new THREE.SphereGeometry(1.15, 14, 10), heliBlackMat);
+  const heliHull = new THREE.Mesh(new THREE.SphereGeometry(1.15, 14, 10), heliBodyMat);
   heliHull.scale.set(0.88, 0.72, 1.85);
   heliHull.castShadow = true;
   heliGroup.add(heliHull);
 
-  const heliStripe = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.24, 2.5), heliBodyMat);
+  const heliStripe = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.24, 2.5), heliBlackMat);
   heliStripe.position.set(0, -0.08, -0.2);
   heliGroup.add(heliStripe);
 
@@ -309,7 +309,7 @@ export function createExplorerModes(scene, initOptions = {}) {
   blade2.position.y = 0.2;
   const rotorBlur = new THREE.Mesh(
     new THREE.CircleGeometry(3.8, 24),
-    new THREE.MeshBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false })
+    new THREE.MeshBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.30, side: THREE.DoubleSide, depthWrite: false })
   );
   rotorBlur.rotation.x = -Math.PI / 2;
   rotorBlur.position.y = 0.22;
@@ -335,6 +335,17 @@ export function createExplorerModes(scene, initOptions = {}) {
   heliSpot.position.set(0, -14.5, 4.5);
   heliSpot.rotation.x = 0.26;
   heliGroup.add(heliSpot);
+  heliGroup.scale.setScalar(1.45);
+  const heliGlow = new THREE.PointLight(0xffe9a3, 55, 42, 1.6);
+  heliGlow.position.set(0, 2.2, 0);
+  heliGroup.add(heliGlow);
+  const navMats = [];
+  for (const [nx, col] of [[-1.05, 0xff3344], [1.05, 0x22ff88], [0, 0xffffff]]) {
+    const nm = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 1 });
+    const nav = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 8), nm);
+    nav.position.set(nx, nx === 0 ? 1.35 : -0.15, nx === 0 ? -4.85 : 0.9);
+    heliGroup.add(nav); navMats.push(nm);
+  }
 
   const HELI_SPAWN_X = -42;
   const HELI_SPAWN_Y = 38;
@@ -398,13 +409,14 @@ export function createExplorerModes(scene, initOptions = {}) {
     // aspect 0.45 (portrait phone) -> 1, aspect >= 1.2 (landscape) -> 0
     const portrait = THREE.MathUtils.clamp((1.2 - aspect) / 0.75, 0, 1);
     // Upar space ki taraf jaate hue aur peeche hato taaki Earth/planets dikhen
-    const altPull = Math.min(34, Math.max(0, altitudeY - 180) * 0.016);
+    const altPull = Math.min(16, Math.max(0, altitudeY - 180) * 0.008);
     return {
-      back: 24 + portrait * 12 + altPull,
-      height: 9 + portrait * 4.5 + altPull * 0.38,
-      ahead: 12 - portrait * 2,
-      targetDrop: 2.5 - portrait * 0.5,
-      fov: 56 + portrait * 11,
+      back: 16.5 + portrait * 6.5 + altPull,
+      side: 6.5 + portrait * 2.5,
+      height: 5.5 + portrait * 2 + altPull * 0.3,
+      ahead: 7 - portrait * 1,
+      targetDrop: 1.0,
+      fov: 58 + portrait * 9,
     };
   }
 
@@ -611,7 +623,7 @@ export function createExplorerModes(scene, initOptions = {}) {
       const frame = heliCameraFraming(camera, heliState.y);
       camera.fov = frame.fov;
       camera.updateProjectionMatrix();
-      camera.position.set(heliState.x - fx * frame.back, heliState.y + frame.height, heliState.z - fz * frame.back);
+      camera.position.set(heliState.x - fx * frame.back + fz * frame.side, heliState.y + frame.height, heliState.z - fz * frame.back - fx * frame.side);
       controls.target.set(
         heliState.x + fx * frame.ahead,
         Math.max(0.5, heliState.y - frame.targetDrop),
@@ -876,14 +888,15 @@ export function createExplorerModes(scene, initOptions = {}) {
         Math.max(loadBoost, (Math.abs(heliState.forwardVel) / 36) * 0.7, Math.min(1, Math.abs(heliState.vertVel) / 60) * 0.45)
       );
       mainRotor.rotation.y += dt * (28 + loadBoost * 8);
+      navMats.forEach((m, i) => { m.opacity = 0.35 + 0.65 * Math.abs(Math.sin(elapsed * 3.2 + i * 2.1)); });
       tailRotor.rotation.x += dt * (34 + loadBoost * 9);
 
       const frame = heliCameraFraming(camera, heliState.y);
       const camBackDist = frame.back + Math.max(0, heliState.forwardVel) * 0.08;
       _desiredCamPos.set(
-        heliState.x - fx * camBackDist,
+        heliState.x - fx * camBackDist + fz * frame.side,
         heliState.y + frame.height,
-        heliState.z - fz * camBackDist
+        heliState.z - fz * camBackDist - fx * frame.side
       );
       _desiredTarget.set(
         heliState.x + fx * frame.ahead,

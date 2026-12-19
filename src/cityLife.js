@@ -524,7 +524,7 @@ export function createCityLife(scene, options = {}) {
   // =========================================================================
   const CLOUD_COUNT = 24;
   const cloudPuffsPerCloud = 4;
-  const cloudGeo = new THREE.SphereGeometry(1, 10, 8);
+  const cloudGeo = new THREE.SphereGeometry(1, 16, 12);
   const cloudMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     emissive: 0xe6f2ff,
@@ -551,12 +551,12 @@ export function createCityLife(scene, options = {}) {
 
   const dayCloudCol = new THREE.Color(0xffffff);
   const eveCloudCol = new THREE.Color(0xffd8b8);
-  const nightCloudCol = new THREE.Color(0x2a3e66);
+  const nightCloudCol = new THREE.Color(0x9db9e2);
   const rainDayCloudCol = new THREE.Color(0xb2c2d4);
   const rainNightCloudCol = new THREE.Color(0x1b2844);
   const dayCloudEmissive = new THREE.Color(0xe6f2ff);
   const eveCloudEmissive = new THREE.Color(0xffb685);
-  const nightCloudEmissive = new THREE.Color(0x162240);
+  const nightCloudEmissive = new THREE.Color(0x5b7fb8);
   const rainCloudEmissive = new THREE.Color(0x64748b);
   const tmpCloudCol = new THREE.Color();
   const tmpCloudEmissive = new THREE.Color();
@@ -1016,9 +1016,9 @@ export function createCityLife(scene, options = {}) {
     tmpCloudEmissive.copy(dayCloudEmissive).lerp(eveCloudEmissive, eveningMix);
     tmpCloudEmissive.lerp(nightCloudEmissive, nightMix);
     cloudMat.emissive.copy(tmpCloudEmissive).lerp(rainCloudEmissive, rain * 0.55);
-    cloudMat.emissiveIntensity = THREE.MathUtils.lerp(0.35, 0.14, nightMix) * (1 - rain * 0.45);
+    cloudMat.emissiveIntensity = THREE.MathUtils.lerp(0.45, 0.5, nightMix) * (1 - rain * 0.35);
     const eveOp = THREE.MathUtils.lerp(0.56, 0.5, eveningMix);
-    const baseOp = THREE.MathUtils.lerp(eveOp, 0.24, nightMix);
+    const baseOp = THREE.MathUtils.lerp(eveOp, 0.46, nightMix);
     cloudMat.opacity = THREE.MathUtils.lerp(baseOp, Math.max(baseOp, 0.74 - nightMix * 0.35), rain);
 
     let idx = 0;
@@ -1029,10 +1029,10 @@ export function createCityLife(scene, options = {}) {
 
       // 4 soft flattened puffs form each airy high-altitude cloud
       const offsets = [
-        [0, 0, 0, 1.05, 0.36, 0.72],
-        [-0.68 * c.scale, -0.05 * c.scale, 0.1 * c.scale, 0.76, 0.3, 0.58],
-        [0.72 * c.scale, -0.04 * c.scale, -0.08 * c.scale, 0.8, 0.32, 0.6],
-        [0.1 * c.scale, 0.15 * c.scale, 0.05 * c.scale, 0.6, 0.28, 0.5],
+        [0, 0, 0, 1.0, 0.62, 0.78],
+        [-0.62 * c.scale, -0.08 * c.scale, 0.1 * c.scale, 0.72, 0.52, 0.6],
+        [0.66 * c.scale, -0.06 * c.scale, -0.08 * c.scale, 0.76, 0.55, 0.62],
+        [0.08 * c.scale, 0.28 * c.scale, 0.05 * c.scale, 0.62, 0.52, 0.55],
       ];
       for (const [ox, oy, oz, sx, sy, sz] of offsets) {
         dummy.position.set(c.x + ox, c.y + oy, c.z + oz);

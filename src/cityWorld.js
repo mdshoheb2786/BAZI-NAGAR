@@ -370,12 +370,13 @@ export function buildCityWorld(scene) {
 
   // Solar System (heli se bohat upar jaane par dikhta hai)
   const solarGroup = new THREE.Group();
-  solarGroup.position.set(0, 2050, -1150);
+  solarGroup.position.set(0, 1920, -780);
+  solarGroup.scale.setScalar(1.3);
   solarGroup.visible = false;
   const solarPlanets = [];
   {
     const sunMesh = new THREE.Mesh(
-      new THREE.SphereGeometry(150, 28, 20),
+      new THREE.SphereGeometry(175, 28, 20),
       new THREE.MeshBasicMaterial({ color: 0xffc93c, fog: false })
     );
     solarGroup.add(sunMesh);
@@ -404,7 +405,7 @@ export function buildCityWorld(scene) {
       pivot.rotation.y = i * 1.7;
       const planet = new THREE.Mesh(
         new THREE.SphereGeometry(r, 22, 16),
-        new THREE.MeshLambertMaterial({ color, emissive: color, emissiveIntensity: 0.35, fog: false })
+        new THREE.MeshLambertMaterial({ color, emissive: color, emissiveIntensity: 0.7, fog: false })
       );
       planet.position.x = orbitR;
       pivot.add(planet);
@@ -446,14 +447,14 @@ export function buildCityWorld(scene) {
     }
     const earthTex = new THREE.CanvasTexture(cnv);
     const earth = new THREE.Mesh(
-      new THREE.SphereGeometry(1050, 40, 28),
-      new THREE.MeshLambertMaterial({ map: earthTex, emissive: 0x1d4e89, emissiveIntensity: 0.45, transparent: true, opacity: 0, fog: false })
+      new THREE.SphereGeometry(1180, 40, 28),
+      new THREE.MeshLambertMaterial({ map: earthTex, emissive: 0x1d4e89, emissiveIntensity: 0.7, transparent: true, opacity: 0, fog: false })
     );
-    earth.position.set(0, -1120, -260);
+    earth.position.set(0, -1190, -180);
     earth.name = 'baziEarth';
     earthGroup.add(earth);
     const atmo = new THREE.Mesh(
-      new THREE.SphereGeometry(1085, 40, 28),
+      new THREE.SphereGeometry(1225, 40, 28),
       new THREE.MeshBasicMaterial({ color: 0x5db2ff, transparent: true, opacity: 0, fog: false, depthWrite: false, side: THREE.BackSide })
     );
     atmo.position.copy(earth.position);
@@ -464,8 +465,12 @@ export function buildCityWorld(scene) {
     for (let i = 0; i < 26; i++) {
       const a = (i / 26) * Math.PI * 2;
       const rad = 190 + (i % 5) * 85;
-      const cloud = new THREE.Mesh(new THREE.SphereGeometry(46 + (i % 4) * 16, 12, 8), cloudMat);
-      cloud.scale.y = 0.32;
+      const cloud = new THREE.Group();
+      const cr = 40 + (i % 4) * 13;
+      for (const [ox, oy, oz, s] of [[0,0,0,1],[-cr*0.75,-cr*0.12,cr*0.2,0.72],[cr*0.8,-cr*0.1,-cr*0.15,0.78],[cr*0.1,cr*0.42,0,0.62]]) {
+        const puff = new THREE.Mesh(new THREE.SphereGeometry(cr * s, 16, 12), cloudMat);
+        puff.scale.y = 0.68; puff.position.set(ox, oy, oz); cloud.add(puff);
+      }
       cloud.position.set(Math.cos(a) * rad, 300 + (i % 3) * 26, Math.sin(a) * rad);
       cloud.name = 'baziCloud';
       earthGroup.add(cloud);
@@ -2171,13 +2176,13 @@ export function buildCityWorld(scene) {
         skyUniforms.uCamPos.value.copy(camPos);
         skyMesh.position.copy(camPos);
       }
-      solarGroup.visible = f > 0.45;
+      solarGroup.visible = f > 0.3;
       earthGroup.visible = f > 0.04;
       const earthMesh = earthGroup.getObjectByName('baziEarth');
       const atmoMesh = earthGroup.getObjectByName('baziAtmo');
-      if (earthMesh) earthMesh.material.opacity = Math.min(1, Math.max(0, (f - 0.18) / 0.5));
-      if (atmoMesh) atmoMesh.material.opacity = 0.28 * Math.min(1, Math.max(0, (f - 0.25) / 0.5));
-      earthGroup.userData.cloudMat.opacity = 0.5 * Math.min(1, f * 2.2) * (1 - Math.max(0, f - 0.75) * 2);
+      if (earthMesh) earthMesh.material.opacity = Math.min(1, Math.max(0, (f - 0.1) / 0.4));
+      if (atmoMesh) atmoMesh.material.opacity = 0.42 * Math.min(1, Math.max(0, (f - 0.15) / 0.4));
+      earthGroup.userData.cloudMat.opacity = 0.72 * Math.min(1, f * 2.2) * (1 - Math.max(0, f - 0.75) * 2);
     },
     setShadowFocus(tx, tz) {
       shadowFocusX = Math.max(-180, Math.min(180, Math.round(tx / 4) * 4));

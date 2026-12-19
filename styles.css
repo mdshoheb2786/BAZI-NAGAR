@@ -2404,3 +2404,30 @@ body.night .atm-cash-msg {
 .atm-done-btn {
   width: 100%;
 }
+
+/* Heli mode: pura view — search/dock/bonus hide, controls compact kone me */
+body.heli-mode .bottom-dock,
+body.heli-mode .daily-bonus-chip { display: none !important; }
+body.heli-mode .top-bar { transform: scale(0.84); transform-origin: top center; opacity: 0.94; }
+body.heli-mode #heli-controls {
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  padding: 0 10px;
+}
+body.heli-mode #heli-controls .heli-btn {
+  min-height: 44px; height: 44px; min-width: 0;
+  padding: 0 11px; font-size: 12px; gap: 4px;
+  background: rgba(15, 23, 42, 0.72); color: #fff;
+  border-color: rgba(255, 212, 0, 0.5);
+  box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+}
+body.heli-mode #heli-controls .drive-gas {
+  min-width: 0; height: 48px; padding: 0 14px;
+  background: linear-gradient(180deg, rgba(255,228,77,0.92), rgba(255,208,0,0.92));
+  color: var(--black);
+}
+body.heli-mode #heli-controls .drive-brake { min-width: 0; height: 44px; padding: 0 12px; }
+body.heli-mode #heli-controls .drive-ico { width: 16px; height: 16px; }
+body.heli-mode #heli-controls .heli-cluster,
+body.heli-mode #heli-controls .drive-cluster { gap: 6px; }
+body.heli-mode #heli-controls .heli-row { gap: 6px; }
+body.heli-mode .mode-exit-btn { right: 10px; }
