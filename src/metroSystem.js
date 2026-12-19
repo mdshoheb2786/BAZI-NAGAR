@@ -172,7 +172,7 @@ function createCoachAdsTexture(variant = 0) {
     ctx.font = '900 34px "Nunito", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('DimagBazi @dimagbazi_', w / 2, 58);
+    ctx.fillText('DimagBazi @_dimagbazi', w / 2, 58);
 
     ctx.fillStyle = '#ffffff';
     ctx.font = '800 26px "Baloo 2", "Nunito", system-ui, sans-serif';

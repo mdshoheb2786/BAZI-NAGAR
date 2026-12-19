@@ -193,14 +193,14 @@ export async function generateStoryCardDataUrl(house, capture3DSnapshot) {
   ctx.font = '700 30px "Nunito", ui-rounded, "Segoe UI", system-ui, sans-serif';
   ctx.fillText(house.neighbourhoodName, W / 2, 1598);
 
-  // Bottom @dimagbazi_ pill
+  // Bottom @_dimagbazi pill
   roundRectPath(ctx, W / 2 - 210, 1715, 420, 86, 43);
   ctx.fillStyle = '#FFD400';
   ctx.fill();
 
   ctx.fillStyle = '#0A0A0E';
   ctx.font = '900 40px "Nunito", ui-rounded, "Segoe UI", system-ui, sans-serif';
-  ctx.fillText('@dimagbazi_', W / 2, 1759);
+  ctx.fillText('@_dimagbazi', W / 2, 1759);
 
   return canvas.toDataURL('image/png');
 }

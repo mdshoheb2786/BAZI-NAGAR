@@ -1291,7 +1291,7 @@ export function createUIController({
         await navigator.share({
           files: [file],
           title: 'Mera ghar Bazi Nagar me hai!',
-          text: 'Mera ghar Bazi Nagar me hai! @dimagbazi_',
+          text: 'Mera ghar Bazi Nagar me hai! @_dimagbazi',
         });
         return;
       }
