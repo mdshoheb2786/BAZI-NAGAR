@@ -106,7 +106,7 @@ function resolveHeliBounds(x, y, z, houses) {
   }
 
   const minY = getGroundHeightAt(nx, nz) + 5.5;
-  const maxY = 148;
+  const maxY = 2600; // Solar-system tak ja sakte ho!
   const hitFloor = y <= minY;
   const hitCeiling = y >= maxY;
   const ny = Math.max(minY, Math.min(maxY, y));
@@ -790,7 +790,8 @@ export function createExplorerModes(scene, initOptions = {}) {
       turn = Math.max(-1, Math.min(1, turn));
       climb = Math.max(-1, Math.min(1, climb));
 
-      const targetForwardVel = forward >= 0 ? forward * 36 : forward * 20;
+      const altBoost = 1 + Math.min(2.2, Math.max(0, heliState.y - 140) / 700);
+      const targetForwardVel = (forward >= 0 ? forward * 36 : forward * 20) * altBoost;
       const forwardRate = Math.abs(forward) > 0.05 ? 2.6 : 2.1;
       heliState.forwardVel += (targetForwardVel - heliState.forwardVel) * (1 - Math.exp(-forwardRate * dt));
       if (Math.abs(forward) <= 0.05 && Math.abs(heliState.forwardVel) < 0.04) {
@@ -805,7 +806,8 @@ export function createExplorerModes(scene, initOptions = {}) {
       }
       heliState.yaw += heliState.yawVel * dt;
 
-      const targetVertVel = climb * 18;
+      const climbSpeed = 18 + Math.min(250, Math.max(0, heliState.y - 110) * 0.17);
+      const targetVertVel = climb * climbSpeed;
       const vertRate = Math.abs(climb) > 0.05 ? 4.4 : 3.8;
       heliState.vertVel += (targetVertVel - heliState.vertVel) * (1 - Math.exp(-vertRate * dt));
       if (Math.abs(climb) <= 0.05 && Math.abs(heliState.vertVel) < 0.03) {
@@ -846,12 +848,12 @@ export function createExplorerModes(scene, initOptions = {}) {
       const loadBoost = Math.max(Math.abs(forward), Math.abs(climb) * 0.85, Math.abs(turn) * 0.35);
       audioHeliLoad = Math.min(
         1,
-        Math.max(loadBoost, (Math.abs(heliState.forwardVel) / 36) * 0.7, (Math.abs(heliState.vertVel) / 18) * 0.45)
+        Math.max(loadBoost, (Math.abs(heliState.forwardVel) / 36) * 0.7, Math.min(1, Math.abs(heliState.vertVel) / 60) * 0.45)
       );
       mainRotor.rotation.y += dt * (28 + loadBoost * 8);
       tailRotor.rotation.x += dt * (34 + loadBoost * 9);
 
-      const camBackDist = 15.5 + Math.max(0, heliState.forwardVel) * 0.08;
+      const camBackDist = 15.5 + Math.max(0, heliState.forwardVel) * 0.08 + Math.min(26, Math.max(0, heliState.y - 200) * 0.014);
       _desiredCamPos.set(
         heliState.x - fx * camBackDist,
         heliState.y + 6.0,

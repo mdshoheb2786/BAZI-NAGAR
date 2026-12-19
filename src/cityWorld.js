@@ -253,6 +253,8 @@ export function buildCityWorld(scene) {
     uRain: { value: 0 },
     uTime: sharedTimeUniform,
     uSunDir: { value: new THREE.Vector3(-0.46, 0.54, -0.52).normalize() },
+    uSpace: { value: 0 },
+    uCamPos: { value: new THREE.Vector3() },
   };
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
@@ -272,6 +274,8 @@ export function buildCityWorld(scene) {
       uniform float uRain;
       uniform float uTime;
       uniform vec3 uSunDir;
+      uniform float uSpace;
+      uniform vec3 uCamPos;
       varying vec3 vWorldPos;
       float hash(vec3 p) {
         p = fract(p * 0.3183099 + 0.1);
@@ -279,7 +283,7 @@ export function buildCityWorld(scene) {
         return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
       }
       void main() {
-        vec3 dir = normalize(vWorldPos);
+        vec3 dir = normalize(vWorldPos - uCamPos);
         float h = clamp(dir.y, 0.0, 1.0);
         float rainAmt = clamp(uRain, 0.0, 1.0);
         vec3 sunDir = normalize(uSunDir);
@@ -336,7 +340,7 @@ export function buildCityWorld(scene) {
           col = mix(col, vec3(0.94, 0.97, 1.0), moonDisc * moonVis * 0.92);
         }
 
-        float starVis = clamp(uNight + uEvening * 0.22, 0.0, 1.0) * (1.0 - rainAmt * 0.85);
+        float starVis = clamp(max(uNight + uEvening * 0.22, uSpace), 0.0, 1.0) * (1.0 - rainAmt * 0.85 * (1.0 - uSpace));
         if (starVis > 0.08 && h > 0.10) {
           vec3 grid = floor(dir * 260.0);
           float s = hash(grid);
@@ -345,11 +349,131 @@ export function buildCityWorld(scene) {
             col += vec3(0.88, 0.92, 1.0) * twinkle * smoothstep(0.08, 0.65, starVis) * smoothstep(0.10, 0.40, h);
           }
         }
+        // Space: aasmaan gehra kaala, neeche halki neeli atmosphere glow
+        vec3 spaceCol = mix(vec3(0.05, 0.10, 0.28), vec3(0.0, 0.0, 0.02), smoothstep(-0.25, 0.45, dir.y));
+        col = mix(col, spaceCol, clamp(uSpace, 0.0, 1.0));
+        if (uSpace > 0.05) {
+          vec3 grid2 = floor(dir * 320.0);
+          float s2 = hash(grid2);
+          if (s2 > 0.9925) {
+            float tw2 = 0.7 + 0.3 * sin(uTime * 2.0 + s2 * 140.0);
+            col += vec3(0.9, 0.94, 1.0) * tw2 * uSpace;
+          }
+        }
         gl_FragColor = vec4(col, 1.0);
       }
     `,
   });
-  worldGroup.add(new THREE.Mesh(new THREE.SphereGeometry(1220, 24, 16), skyMat));
+  const skyMesh = new THREE.Mesh(new THREE.SphereGeometry(6500, 24, 16), skyMat);
+  skyMesh.frustumCulled = false;
+  worldGroup.add(skyMesh);
+
+  // Solar System (heli se bohat upar jaane par dikhta hai)
+  const solarGroup = new THREE.Group();
+  solarGroup.position.set(0, 2050, -1150);
+  solarGroup.visible = false;
+  const solarPlanets = [];
+  {
+    const sunMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(150, 28, 20),
+      new THREE.MeshBasicMaterial({ color: 0xffc93c, fog: false })
+    );
+    solarGroup.add(sunMesh);
+    const glow = new THREE.Mesh(
+      new THREE.SphereGeometry(215, 24, 16),
+      new THREE.MeshBasicMaterial({ color: 0xff9d2e, transparent: true, opacity: 0.22, fog: false, depthWrite: false })
+    );
+    solarGroup.add(glow);
+    const planetDefs = [
+      [300, 16, 0xb8a89a, 0.55], [430, 26, 0xe8c47a, 0.42], [580, 28, 0x3d7bd9, 0.34],
+      [730, 22, 0xd95f33, 0.28], [950, 74, 0xd9b380, 0.18], [1220, 62, 0xe6d3a3, 0.14],
+      [1470, 44, 0x7fd4d9, 0.10], [1680, 42, 0x3d5bd9, 0.08],
+    ];
+    planetDefs.forEach(([orbitR, r, color, speed], i) => {
+      const ringPts = [];
+      for (let a = 0; a <= 72; a++) {
+        const t = (a / 72) * Math.PI * 2;
+        ringPts.push(new THREE.Vector3(Math.cos(t) * orbitR, 0, Math.sin(t) * orbitR));
+      }
+      const ring = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(ringPts),
+        new THREE.LineBasicMaterial({ color: 0x8fb8ff, transparent: true, opacity: 0.35, fog: false })
+      );
+      solarGroup.add(ring);
+      const pivot = new THREE.Group();
+      pivot.rotation.y = i * 1.7;
+      const planet = new THREE.Mesh(
+        new THREE.SphereGeometry(r, 22, 16),
+        new THREE.MeshLambertMaterial({ color, emissive: color, emissiveIntensity: 0.35, fog: false })
+      );
+      planet.position.x = orbitR;
+      pivot.add(planet);
+      if (i === 5) { // Saturn rings
+        const satRing = new THREE.Mesh(
+          new THREE.RingGeometry(r * 1.45, r * 2.3, 40),
+          new THREE.MeshBasicMaterial({ color: 0xf2e2b8, transparent: true, opacity: 0.75, side: THREE.DoubleSide, fog: false })
+        );
+        satRing.rotation.x = Math.PI / 2.4;
+        planet.add(satRing);
+      }
+      solarGroup.add(pivot);
+      solarPlanets.push({ pivot, planet, speed });
+    });
+    solarGroup.rotation.x = 0.32;
+  }
+  worldGroup.add(solarGroup);
+
+  // Earth globe (space se neeche poori gol Earth) + baadal layer
+  const earthGroup = new THREE.Group();
+  earthGroup.visible = false;
+  {
+    const cnv = document.createElement('canvas');
+    cnv.width = 512; cnv.height = 256;
+    const g = cnv.getContext('2d');
+    g.fillStyle = '#1d5fc4'; g.fillRect(0, 0, 512, 256);
+    g.fillStyle = '#2e9e5b';
+    const blobs = [[70,80,55],[120,150,40],[210,70,48],[260,140,62],[340,90,44],[400,160,52],[460,80,36],[180,190,34],[320,200,30]];
+    for (const [x,y,r] of blobs) {
+      g.beginPath(); if (g.ellipse) g.ellipse(x, y, r, r*0.62, 0.4, 0, Math.PI*2); else g.arc(x, y, r, 0, Math.PI*2); g.fill();
+      g.beginPath(); if (g.ellipse) g.ellipse(x+r*0.5, y+r*0.3, r*0.55, r*0.4, -0.3, 0, Math.PI*2); else g.arc(x+r*0.5, y+r*0.3, r*0.55, 0, Math.PI*2); g.fill();
+    }
+    g.fillStyle = 'rgba(255,255,255,0.85)';
+    g.fillRect(0, 0, 512, 16); g.fillRect(0, 238, 512, 18);
+    g.fillStyle = 'rgba(255,255,255,0.35)';
+    for (let i = 0; i < 46; i++) {
+      const x = (i * 97) % 512, y = 30 + ((i * 53) % 196);
+      g.beginPath(); if (g.ellipse) g.ellipse(x, y, 26, 7, 0.2, 0, Math.PI*2); else g.arc(x, y, 26, 0, Math.PI*2); g.fill();
+    }
+    const earthTex = new THREE.CanvasTexture(cnv);
+    const earth = new THREE.Mesh(
+      new THREE.SphereGeometry(1050, 40, 28),
+      new THREE.MeshLambertMaterial({ map: earthTex, emissive: 0x1d4e89, emissiveIntensity: 0.45, transparent: true, opacity: 0, fog: false })
+    );
+    earth.position.set(0, -1120, -260);
+    earth.name = 'baziEarth';
+    earthGroup.add(earth);
+    const atmo = new THREE.Mesh(
+      new THREE.SphereGeometry(1085, 40, 28),
+      new THREE.MeshBasicMaterial({ color: 0x5db2ff, transparent: true, opacity: 0, fog: false, depthWrite: false, side: THREE.BackSide })
+    );
+    atmo.position.copy(earth.position);
+    atmo.name = 'baziAtmo';
+    earthGroup.add(atmo);
+    // Baadal layer sheher ke upar
+    const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, fog: false, depthWrite: false });
+    for (let i = 0; i < 26; i++) {
+      const a = (i / 26) * Math.PI * 2;
+      const rad = 190 + (i % 5) * 85;
+      const cloud = new THREE.Mesh(new THREE.SphereGeometry(46 + (i % 4) * 16, 12, 8), cloudMat);
+      cloud.scale.y = 0.32;
+      cloud.position.set(Math.cos(a) * rad, 300 + (i % 3) * 26, Math.sin(a) * rad);
+      cloud.name = 'baziCloud';
+      earthGroup.add(cloud);
+    }
+    earthGroup.userData.cloudMat = cloudMat;
+  }
+  worldGroup.add(earthGroup);
+
 
   // 2. Lights (with smooth Day / Warm Evening / Night transitions + crisp dynamic soft shadow follow)
   const hemiLight = new THREE.HemisphereLight(0xdff2ff, 0x4b6344, 0.96);
@@ -426,6 +550,17 @@ export function buildCityWorld(scene) {
         vec3 col = mix(dayCol, eveCol, clamp(uEvening, 0.0, 1.0));
         col = mix(col, nightCol, clamp(uNight, 0.0, 1.0));
         col = mix(col, vec3(0.14, 0.26, 0.38) * (1.0 - 0.55 * uNight), clamp(uRain, 0.0, 1.0) * 0.32);
+        // Space: aasmaan gehra kaala, neeche halki neeli atmosphere glow
+        vec3 spaceCol = mix(vec3(0.05, 0.10, 0.28), vec3(0.0, 0.0, 0.02), smoothstep(-0.25, 0.45, dir.y));
+        col = mix(col, spaceCol, clamp(uSpace, 0.0, 1.0));
+        if (uSpace > 0.05) {
+          vec3 grid2 = floor(dir * 320.0);
+          float s2 = hash(grid2);
+          if (s2 > 0.9925) {
+            float tw2 = 0.7 + 0.3 * sin(uTime * 2.0 + s2 * 140.0);
+            col += vec3(0.9, 0.94, 1.0) * tw2 * uSpace;
+          }
+        }
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -2030,6 +2165,20 @@ export function buildCityWorld(scene) {
     gateBoardMat,
     skyUniforms,
     sunLight,
+    setSpaceFactor(f, camPos) {
+      skyUniforms.uSpace.value = f;
+      if (camPos) {
+        skyUniforms.uCamPos.value.copy(camPos);
+        skyMesh.position.copy(camPos);
+      }
+      solarGroup.visible = f > 0.45;
+      earthGroup.visible = f > 0.04;
+      const earthMesh = earthGroup.getObjectByName('baziEarth');
+      const atmoMesh = earthGroup.getObjectByName('baziAtmo');
+      if (earthMesh) earthMesh.material.opacity = Math.min(1, Math.max(0, (f - 0.18) / 0.5));
+      if (atmoMesh) atmoMesh.material.opacity = 0.28 * Math.min(1, Math.max(0, (f - 0.25) / 0.5));
+      earthGroup.userData.cloudMat.opacity = 0.5 * Math.min(1, f * 2.2) * (1 - Math.max(0, f - 0.75) * 2);
+    },
     setShadowFocus(tx, tz) {
       shadowFocusX = Math.max(-180, Math.min(180, Math.round(tx / 4) * 4));
       shadowFocusZ = Math.max(-180, Math.min(180, Math.round(tz / 4) * 4));
@@ -2037,6 +2186,16 @@ export function buildCityWorld(scene) {
     update(elapsed, nightMix, eveningMix = 0, rainMix = 0) {
       const rain = THREE.MathUtils.clamp(rainMix, 0, 1);
       sharedTimeUniform.value = elapsed;
+      if (earthGroup.visible) {
+        const em = earthGroup.getObjectByName('baziEarth');
+        if (em) em.rotation.y += 0.0006;
+      }
+      if (solarGroup.visible) {
+        for (const p of solarPlanets) {
+          p.pivot.rotation.y += p.speed * 0.016;
+          p.planet.rotation.y += 0.01;
+        }
+      }
       skyUniforms.uNight.value = nightMix;
       skyUniforms.uEvening.value = eveningMix;
       skyUniforms.uRain.value = rain;

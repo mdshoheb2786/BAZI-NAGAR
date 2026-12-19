@@ -43,7 +43,7 @@ renderer.toneMappingExposure = 1.08;
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0xbce0fb, 0.00128);
 
-const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.6, 1900);
+const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.6, 14000);
 camera.position.set(
   ORBIT_CAMERA_CONFIG.defaultPosition.x,
   ORBIT_CAMERA_CONFIG.defaultPosition.y,
@@ -1136,7 +1136,7 @@ function animate() {
       Math.abs(heliSt.yawVel) < 0.08 &&
       Math.abs(heliSt.forwardInput || 0) < 0.05 &&
       Math.abs(heliSt.altInput || 0) < 0.05 &&
-      Math.abs(heliSt.turnInput || 0) < 0.05;
+      Math.abs(heliSt.turnInput || 0) < 0.05 && heliSt.y < 220;
     ui.setExitButtonsVisible({ gaadi: gaadiStopped, helicopter: heliHover });
   }
 
@@ -1210,6 +1210,30 @@ function animate() {
 
   cityWorld.setShadowFocus(focusX, focusZ);
   cityWorld.update(elapsed, nightMix, eveningMix, rainMix);
+  // Solar-system altitude: upar jaate hi aasmaan space ban jata hai
+  {
+    const camY = camera.position.y;
+    const spaceF = THREE.MathUtils.smoothstep(camY, 240, 950);
+    cityWorld.setSpaceFactor(spaceF, camera.position);
+    if (scene.fog) {
+      scene.fog.density *= 1 - spaceF * 0.97;
+      scene.fog.color.lerp(new THREE.Color(0x02030a), spaceF * 0.92);
+    }
+    const heliYNow = explorerModes.getActiveMode() === 'helicopter' ? explorerModes.getHeliState().y : 0;
+    const milestones = [
+      [420, '☁️ Baadalon ke upar aa gaye! Sheher kitna chhota lag raha hai!'],
+      [1050, '🌌 Space me entry! Taare chamak rahe hain ✨'],
+      [1850, '🪐 Solar System aa gaya! Grah dikh rahe hain!'],
+    ];
+    for (const [h, msg] of milestones) {
+      if (heliYNow >= h && !window.__baziSpaceShown?.has(h)) {
+        (window.__baziSpaceShown ||= new Set()).add(h);
+        ui.showToast(msg, { durationMs: 3800 });
+      }
+      if (heliYNow < h - 260) window.__baziSpaceShown?.delete(h);
+    }
+  }
+
   cityLife.update(dt, elapsed, nightMix, eveningMix, rainMix, focusX, focusZ);
   if (loadingDismissed) {
     houseSystem.checkPendingRises(camera);
