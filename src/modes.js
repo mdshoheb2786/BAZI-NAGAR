@@ -390,6 +390,24 @@ export function createExplorerModes(scene, initOptions = {}) {
   const _desiredCamPos = new THREE.Vector3();
   const _desiredTarget = new THREE.Vector3();
 
+  // Heli camera framing: portrait phone par horizontal view bahut tang hota hai,
+  // isliye aspect ke hisaab se camera peeche/upar aur FOV wide rakho taaki heli
+  // chhota dikhe aur aas-paas ka pura scene (sheher / Earth / planets) frame me aaye.
+  function heliCameraFraming(camera, altitudeY) {
+    const aspect = camera.aspect || 1;
+    // aspect 0.45 (portrait phone) -> 1, aspect >= 1.2 (landscape) -> 0
+    const portrait = THREE.MathUtils.clamp((1.2 - aspect) / 0.75, 0, 1);
+    // Upar space ki taraf jaate hue aur peeche hato taaki Earth/planets dikhen
+    const altPull = Math.min(34, Math.max(0, altitudeY - 180) * 0.016);
+    return {
+      back: 24 + portrait * 12 + altPull,
+      height: 9 + portrait * 4.5 + altPull * 0.38,
+      ahead: 12 - portrait * 2,
+      targetDrop: 2.5 - portrait * 0.5,
+      fov: 56 + portrait * 11,
+    };
+  }
+
   function computeNearHouseWalkSpawn(house, houses) {
     const fx = Math.sin(house.rotY || 0);
     const fz = Math.cos(house.rotY || 0);
@@ -590,8 +608,15 @@ export function createExplorerModes(scene, initOptions = {}) {
       camera.up.set(0, 1, 0);
       const fx = Math.sin(heliState.yaw);
       const fz = Math.cos(heliState.yaw);
-      camera.position.set(heliState.x - fx * 15.5, heliState.y + 6.0, heliState.z - fz * 15.5);
-      controls.target.set(heliState.x + fx * 14.0, Math.max(0.5, heliState.y - 3.6), heliState.z + fz * 14.0);
+      const frame = heliCameraFraming(camera, heliState.y);
+      camera.fov = frame.fov;
+      camera.updateProjectionMatrix();
+      camera.position.set(heliState.x - fx * frame.back, heliState.y + frame.height, heliState.z - fz * frame.back);
+      controls.target.set(
+        heliState.x + fx * frame.ahead,
+        Math.max(0.5, heliState.y - frame.targetDrop),
+        heliState.z + fz * frame.ahead
+      );
       camera.lookAt(controls.target);
     } else {
       applyOrbitControlsConfig(controls, THREE, 'orbit');
@@ -853,17 +878,22 @@ export function createExplorerModes(scene, initOptions = {}) {
       mainRotor.rotation.y += dt * (28 + loadBoost * 8);
       tailRotor.rotation.x += dt * (34 + loadBoost * 9);
 
-      const camBackDist = 15.5 + Math.max(0, heliState.forwardVel) * 0.08 + Math.min(26, Math.max(0, heliState.y - 200) * 0.014);
+      const frame = heliCameraFraming(camera, heliState.y);
+      const camBackDist = frame.back + Math.max(0, heliState.forwardVel) * 0.08;
       _desiredCamPos.set(
         heliState.x - fx * camBackDist,
-        heliState.y + 6.0,
+        heliState.y + frame.height,
         heliState.z - fz * camBackDist
       );
       _desiredTarget.set(
-        heliState.x + fx * 14.0,
-        Math.max(0.5, heliState.y - 3.6 + climb * 1.4),
-        heliState.z + fz * 14.0
+        heliState.x + fx * frame.ahead,
+        Math.max(0.5, heliState.y - frame.targetDrop + climb * 1.4),
+        heliState.z + fz * frame.ahead
       );
+      if (Math.abs(camera.fov - frame.fov) > 0.05) {
+        camera.fov += (frame.fov - camera.fov) * Math.min(1, dt * 5);
+        camera.updateProjectionMatrix();
+      }
 
       const camPosAlpha = 1 - Math.exp(-5.5 * dt);
       const camTargetAlpha = 1 - Math.exp(-6.5 * dt);
