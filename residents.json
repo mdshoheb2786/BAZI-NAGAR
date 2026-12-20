@@ -1,30 +1,192 @@
 [
-  {"username": "example.rahul", "tier": "ghar", "plot": 1},
-  {"username": "example.priya", "tier": "ghar", "plot": 2},
-  {"username": "example.aman", "tier": "ghar", "plot": 3},
-  {"username": "example.sneha", "tier": "bangla", "plot": 4},
-  {"username": "example.vikram", "tier": "bangla", "plot": 5},
-  {"username": "example.shoheb", "tier": "burj", "plot": 6},
-  {"username": "diljix._.singh", "tier": "bangla", "plot": 7},
-  {"username": "RanjitSingh-d3z", "tier": "ghar", "plot": 8},
-  {"username": "STEVETHEGREAT6", "tier": "ghar", "plot": 9},
-  {"username": "HasanKhanMinecraft", "tier": "ghar", "plot": 10},
-  {"username": "exotic._.sam610", "tier": "ghar", "plot": 11},
-  {"username": "jay__singh___yadav", "tier": "ghar", "plot": 12},
-  {"username": "noman113179", "tier": "ghar", "plot": 13},
-  {"username": "mubeenmulla5380", "tier": "ghar", "plot": 14},
-  {"username": "scanunion7182", "tier": "ghar", "plot": 15},
-  {"username": "MouTushi-h2t", "tier": "ghar", "plot": 16},
-  {"username": "JahanaraParvin-og6vc", "tier": "ghar", "plot": 17},
-  {"username": "AklimaAkter-j5k", "tier": "ghar", "plot": 18},
-  {"username": "reet_rajput_3624", "tier": "bangla", "plot": 19},
-  {"username": "SavitaUtkrisht16", "tier": "ghar", "plot": 20},
-  {"username": "pb07._.xd_veer", "tier": "ghar", "plot": 21},
-  {"username": "pranav_gupta12334", "tier": "ghar", "plot": 22},
-  {"username": "hadiiiiiiiii_here", "tier": "ghar", "plot": 23},
-  {"username": "urrhh_purvesh", "tier": "ghar", "plot": 24},
-  {"username": "ansari_only453", "tier": "ghar", "plot": 25},
-  {"username": "_.whynotabhi._", "tier": "ghar", "plot": 26},
-  {"username": "Naruto1295", "tier": "ghar", "plot": 27},
-  {"username": "PratibhaPratibha-ge5zp", "tier": "ghar", "plot": 28}
+  {
+    "username": "example.rahul",
+    "tier": "ghar",
+    "plot": 1
+  },
+  {
+    "username": "example.priya",
+    "tier": "ghar",
+    "plot": 2
+  },
+  {
+    "username": "example.aman",
+    "tier": "ghar",
+    "plot": 3
+  },
+  {
+    "username": "example.sneha",
+    "tier": "bangla",
+    "plot": 4
+  },
+  {
+    "username": "example.vikram",
+    "tier": "bangla",
+    "plot": 5
+  },
+  {
+    "username": "example.shoheb",
+    "tier": "burj",
+    "plot": 6
+  },
+  {
+    "username": "diljix._.singh",
+    "tier": "bangla",
+    "plot": 7
+  },
+  {
+    "username": "RanjitSingh-d3z",
+    "tier": "ghar",
+    "plot": 8
+  },
+  {
+    "username": "STEVETHEGREAT6",
+    "tier": "ghar",
+    "plot": 9
+  },
+  {
+    "username": "HasanKhanMinecraft",
+    "tier": "ghar",
+    "plot": 10
+  },
+  {
+    "username": "exotic._.sam610",
+    "tier": "ghar",
+    "plot": 11
+  },
+  {
+    "username": "jay__singh___yadav",
+    "tier": "ghar",
+    "plot": 12
+  },
+  {
+    "username": "noman113179",
+    "tier": "ghar",
+    "plot": 13
+  },
+  {
+    "username": "mubeenmulla5380",
+    "tier": "ghar",
+    "plot": 14
+  },
+  {
+    "username": "scanunion7182",
+    "tier": "ghar",
+    "plot": 15
+  },
+  {
+    "username": "MouTushi-h2t",
+    "tier": "ghar",
+    "plot": 16
+  },
+  {
+    "username": "JahanaraParvin-og6vc",
+    "tier": "ghar",
+    "plot": 17
+  },
+  {
+    "username": "AklimaAkter-j5k",
+    "tier": "ghar",
+    "plot": 18
+  },
+  {
+    "username": "reet_rajput_3624",
+    "tier": "bangla",
+    "plot": 19
+  },
+  {
+    "username": "SavitaUtkrisht16",
+    "tier": "ghar",
+    "plot": 20
+  },
+  {
+    "username": "pb07._.xd_veer",
+    "tier": "ghar",
+    "plot": 21
+  },
+  {
+    "username": "pranav_gupta12334",
+    "tier": "ghar",
+    "plot": 22
+  },
+  {
+    "username": "hadiiiiiiiii_here",
+    "tier": "ghar",
+    "plot": 23
+  },
+  {
+    "username": "urrhh_purvesh",
+    "tier": "ghar",
+    "plot": 24
+  },
+  {
+    "username": "ansari_only453",
+    "tier": "ghar",
+    "plot": 25
+  },
+  {
+    "username": "_.whynotabhi._",
+    "tier": "ghar",
+    "plot": 26
+  },
+  {
+    "username": "Naruto1295",
+    "tier": "ghar",
+    "plot": 27
+  },
+  {
+    "username": "PratibhaPratibha-ge5zp",
+    "tier": "ghar",
+    "plot": 28
+  },
+  {
+    "username": "wtf_akarshx.__",
+    "tier": "burj",
+    "plot": 29
+  },
+  {
+    "username": "7864hamzarajpoot",
+    "tier": "ghar",
+    "plot": 30
+  },
+  {
+    "username": "marde_jay__27",
+    "tier": "ghar",
+    "plot": 31
+  },
+  {
+    "username": "hania78062",
+    "tier": "ghar",
+    "plot": 32
+  },
+  {
+    "username": "_its.me.farhiiin_73",
+    "tier": "burj",
+    "plot": 33
+  },
+  {
+    "username": "talaladvertiser1144",
+    "tier": "ghar",
+    "plot": 34
+  },
+  {
+    "username": "shalinisrivastava5490",
+    "tier": "ghar",
+    "plot": 35
+  },
+  {
+    "username": "fatim_aarslan47",
+    "tier": "ghar",
+    "plot": 36
+  },
+  {
+    "username": "arun_kumar_14_01",
+    "tier": "bangla",
+    "plot": 37
+  },
+  {
+    "username": "saanvirecipe",
+    "tier": "ghar",
+    "plot": 38
+  }
 ]
